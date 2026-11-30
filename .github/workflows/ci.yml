@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # Client IDs are compiled in with option_env! (research R6). Empty values disable a provider.
+  ASTRO_MS_CLIENT_ID: ${{ secrets.ASTRO_MS_CLIENT_ID }}
+  ASTRO_GOOGLE_CLIENT_ID: ${{ secrets.ASTRO_GOOGLE_CLIENT_ID }}
+  ASTRO_GOOGLE_CLIENT_SECRET: ${{ secrets.ASTRO_GOOGLE_CLIENT_SECRET }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang lld cmake pkg-config \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libvulkan-dev mesa-vulkan-drivers \
+            libdbus-1-dev libzstd-dev
+      - run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build --workspace --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astro-calendar-linux-x86_64
+          path: |
+            target/release/astro-calendar
+            target/release/astro-daemon
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup default stable
+      - run: cargo test -p astro-core -p astro-daemon
+      - run: cargo build --workspace --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astro-calendar-macos
+          path: |
+            target/release/astro-calendar
+            target/release/astro-daemon
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable; rustup default stable
+      - run: cargo test -p astro-core -p astro-daemon
+      - run: cargo build --workspace --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astro-calendar-windows-x86_64
+          path: |
+            target/release/astro-calendar.exe
+            target/release/astro-daemon.exe

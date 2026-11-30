@@ -1,0 +1,37 @@
+[package]
+name = "astro-daemon"
+description = "Background sync and reminder daemon for astro-calendar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+astro-core.workspace = true
+ureq.workspace = true
+ring.workspace = true
+keyring-core.workspace = true
+open.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# notify-rust: libdbus backend on Linux (same D-Bus stack as the secret store, research R5/R11).
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store.workspace = true
+notify-rust = { version = "4", default-features = false, features = ["d"] }
+# The tray icon (research R17) and its menu texts in the system language.
+dbus.workspace = true
+sys-locale.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+notify-rust = "4"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store.workspace = true
+notify-rust = "4"
+
+[dev-dependencies]
+mockito.workspace = true

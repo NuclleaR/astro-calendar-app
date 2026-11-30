@@ -1,0 +1,336 @@
+_version: 2
+
+# ------------------------------------------------------------------ app texts (en + uk)
+
+toolbar.today:
+  en: Today
+  uk: Сьогодні
+toolbar.previous:
+  en: Previous
+  uk: Назад
+toolbar.next:
+  en: Next
+  uk: Вперед
+toolbar.sync:
+  en: Sync
+  uk: Синхронізувати
+toolbar.settings:
+  en: Settings
+  uk: Налаштування
+
+view.day:
+  en: Day
+  uk: День
+view.week:
+  en: Week
+  uk: Тиждень
+view.month:
+  en: Month
+  uk: Місяць
+view.agenda:
+  en: Agenda
+  uk: Розклад
+
+grid.all_day:
+  en: All day
+  uk: Весь день
+month.more:
+  en: "+%{count} more"
+  uk: "ще %{count}"
+agenda.loading:
+  en: Loading…
+  uk: Завантаження…
+agenda.not_available_offline:
+  en: Not available offline
+  uk: Недоступно офлайн
+agenda.empty:
+  en: No events
+  uk: Немає подій
+event.untitled:
+  en: (No title)
+  uk: (Без назви)
+
+sidebar.calendars:
+  en: Calendars
+  uk: Календарі
+sidebar.accounts:
+  en: Accounts
+  uk: Облікові записи
+
+accounts.connect_microsoft:
+  en: Connect Microsoft
+  uk: Підключити Microsoft
+accounts.connect_google:
+  en: Connect Google
+  uk: Підключити Google
+accounts.disconnect:
+  en: Disconnect
+  uk: Від'єднати
+accounts.disconnect_question:
+  en: "Remove %{email} and all its data from this computer?"
+  uk: "Видалити %{email} і всі його дані з цього комп'ютера?"
+common.cancel:
+  en: Cancel
+  uk: Скасувати
+calendars.reset_color:
+  en: Use the provider color
+  uk: Колір провайдера
+accounts.reconnect:
+  en: Reconnect
+  uk: Підключити знову
+accounts.kind.work:
+  en: Work or school
+  uk: Робочий або навчальний
+accounts.kind.personal:
+  en: Personal
+  uk: Особистий
+accounts.status.reauth_required:
+  en: Sign-in expired
+  uk: Вхід застарів
+accounts.status.consent_required:
+  en: Administrator approval required
+  uk: Потрібне схвалення адміністратора
+accounts.error.cancelled:
+  en: Sign-in was cancelled.
+  uk: Вхід скасовано.
+accounts.error.consent_required:
+  en: An administrator of your organisation must approve astro-calendar before this account can connect.
+  uk: Адміністратор вашої організації має схвалити astro-calendar, перш ніж цей обліковий запис зможе підключитися.
+accounts.error.missing_scopes:
+  en: The calendar permission was not granted. Connect again and allow calendar access.
+  uk: Доступ до календаря не надано. Підключіться знову й дозвольте доступ до календаря.
+accounts.error.network:
+  en: No network connection.
+  uk: Немає з'єднання з мережею.
+accounts.error.not_configured:
+  en: This build cannot connect this provider (no client ID).
+  uk: Ця збірка не може підключити цього провайдера (немає ідентифікатора клієнта).
+accounts.error.other:
+  en: "Sign-in failed: %{detail}"
+  uk: "Помилка входу: %{detail}"
+
+daemon.disconnected:
+  en: The background service is not running.
+  uk: Фонова служба не працює.
+
+settings.language:
+  en: Language
+  uk: Мова
+settings.language.system:
+  en: System
+  uk: Як у системі
+settings.time_format:
+  en: Time format
+  uk: Формат часу
+settings.time_format.default:
+  en: By language
+  uk: За мовою
+settings.time_format.h12:
+  en: 12-hour
+  uk: 12 годин
+settings.time_format.h24:
+  en: 24-hour
+  uk: 24 години
+settings.week_start:
+  en: First day of the week
+  uk: Перший день тижня
+
+weekday.monday:
+  en: Monday
+  uk: Понеділок
+weekday.tuesday:
+  en: Tuesday
+  uk: Вівторок
+weekday.wednesday:
+  en: Wednesday
+  uk: Середа
+weekday.thursday:
+  en: Thursday
+  uk: Четвер
+weekday.friday:
+  en: Friday
+  uk: П'ятниця
+weekday.saturday:
+  en: Saturday
+  uk: Субота
+weekday.sunday:
+  en: Sunday
+  uk: Неділя
+weekday.short.monday:
+  en: Mon
+  uk: Пн
+weekday.short.tuesday:
+  en: Tue
+  uk: Вт
+weekday.short.wednesday:
+  en: Wed
+  uk: Ср
+weekday.short.thursday:
+  en: Thu
+  uk: Чт
+weekday.short.friday:
+  en: Fri
+  uk: Пт
+weekday.short.saturday:
+  en: Sat
+  uk: Сб
+weekday.short.sunday:
+  en: Sun
+  uk: Нд
+
+# Month names: standalone (headers) and the form used after a day number ("1 грудня").
+month.1:
+  en: January
+  uk: Січень
+month.2:
+  en: February
+  uk: Лютий
+month.3:
+  en: March
+  uk: Березень
+month.4:
+  en: April
+  uk: Квітень
+month.5:
+  en: May
+  uk: Травень
+month.6:
+  en: June
+  uk: Червень
+month.7:
+  en: July
+  uk: Липень
+month.8:
+  en: August
+  uk: Серпень
+month.9:
+  en: September
+  uk: Вересень
+month.10:
+  en: October
+  uk: Жовтень
+month.11:
+  en: November
+  uk: Листопад
+month.12:
+  en: December
+  uk: Грудень
+month.of.1:
+  en: January
+  uk: січня
+month.of.2:
+  en: February
+  uk: лютого
+month.of.3:
+  en: March
+  uk: березня
+month.of.4:
+  en: April
+  uk: квітня
+month.of.5:
+  en: May
+  uk: травня
+month.of.6:
+  en: June
+  uk: червня
+month.of.7:
+  en: July
+  uk: липня
+month.of.8:
+  en: August
+  uk: серпня
+month.of.9:
+  en: September
+  uk: вересня
+month.of.10:
+  en: October
+  uk: жовтня
+month.of.11:
+  en: November
+  uk: листопада
+month.of.12:
+  en: December
+  uk: грудня
+
+# ------------------------------------------- Ukrainian texts for gpui-component (extend!)
+
+gpui_component:
+  Calendar:
+    week.0:
+      uk: Нд
+    week.1:
+      uk: Пн
+    week.2:
+      uk: Вт
+    week.3:
+      uk: Ср
+    week.4:
+      uk: Чт
+    week.5:
+      uk: Пт
+    week.6:
+      uk: Сб
+    month.January:
+      uk: Січень
+    month.February:
+      uk: Лютий
+    month.March:
+      uk: Березень
+    month.April:
+      uk: Квітень
+    month.May:
+      uk: Травень
+    month.June:
+      uk: Червень
+    month.July:
+      uk: Липень
+    month.August:
+      uk: Серпень
+    month.September:
+      uk: Вересень
+    month.October:
+      uk: Жовтень
+    month.November:
+      uk: Листопад
+    month.December:
+      uk: Грудень
+  DatePicker:
+    placeholder:
+      uk: Виберіть дату
+    time:
+      uk: Час
+  Select:
+    placeholder:
+      uk: Виберіть
+  ComboBox:
+    placeholder:
+      uk: Виберіть
+    search_placeholder:
+      uk: Пошук…
+    empty:
+      uk: Нічого не знайдено
+  ColorPicker:
+    Palette:
+      uk: Палітра
+    Hue:
+      uk: Відтінок
+    Saturation:
+      uk: Насиченість
+    Lightness:
+      uk: Світлота
+    Alpha:
+      uk: Непрозорість
+  Dialog:
+    ok:
+      uk: Гаразд
+    cancel:
+      uk: Скасувати
+  Input:
+    Clear:
+      uk: Очистити
+    Cut:
+      uk: Вирізати
+    Copy:
+      uk: Копіювати
+    Paste:
+      uk: Вставити

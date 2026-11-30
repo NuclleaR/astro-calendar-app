@@ -1,0 +1,16 @@
+//! The astro-calendar background daemon: the only process that talks to the network
+//! (plan.md, research R2).
+
+pub mod accounts;
+pub mod config;
+pub mod http;
+pub mod lifecycle;
+pub mod oauth;
+pub mod provider;
+pub mod scheduler;
+pub mod secrets;
+pub mod server;
+pub mod sync;
+pub mod tokens;
+#[cfg(target_os = "linux")]
+pub mod tray;

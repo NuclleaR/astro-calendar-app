@@ -1,0 +1,18 @@
+[package]
+name = "astro-calendar"
+description = "astro-calendar desktop app (GPUI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+astro-core.workspace = true
+gpui-kit.workspace = true
+jiff.workspace = true
+rust-i18n.workspace = true
+sys-locale.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
