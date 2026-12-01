@@ -2,6 +2,7 @@
 
 mod pending;
 mod queries;
+mod reminders;
 mod remote;
 mod schema;
 

@@ -336,20 +336,20 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ### Tests for User Story 5 ⚠️ write first, make them fail
 
-- [ ] T074 [P] [US5] Write failing reminder tests in `crates/daemon/tests/reminders.rs`:
+- [x] T074 [P] [US5] Write failing reminder tests in `crates/daemon/tests/reminders.rs`:
   - Fire times come from data-model.md `Event.reminder_minutes` and `Event.start`.
   - Events of calendars with `Calendar.visible` = false produce none (FR-029).
   - Each reminder fires once via DeliveredReminder (`DeliveredReminder.event_id` + `DeliveredReminder.fire_at`).
   - At start and on every wake, every undelivered reminder whose time has passed is shown, with no cut-off (FR-036).
   - `Setting.last_reminder_scan_at` advances.
-- [ ] T075 [P] [US5] Write failing scheduler tests in `crates/daemon/tests/scheduler.rs`:
+- [x] T075 [P] [US5] Write failing scheduler tests in `crates/daemon/tests/scheduler.rs`:
   - The interval comes from data-model.md `Setting.sync_interval_minutes`.
   - `SettingsChanged` applies a new interval to the following syncs (FR-023).
   - The next reminder shortens the wait.
-- [ ] T076 [P] [US5] Write failing autostart tests in `crates/daemon/tests/autostart.rs` with a temporary `XDG_CONFIG_HOME` (research R13, Linux only):
+- [x] T076 [P] [US5] Write failing autostart tests in `crates/daemon/tests/autostart.rs` with a temporary `XDG_CONFIG_HOME` (research R13, Linux only):
   - When the file is missing, the daemon writes `autostart/astro-daemon.desktop` with its own path in `Exec`.
   - An existing file stays unchanged.
-- [ ] T077 [P] [US5] Write failing view tests in `crates/app/tests/sync_status.rs`:
+- [x] T077 [P] [US5] Write failing view tests in `crates/app/tests/sync_status.rs`:
   - Opening the window sends `SyncNow` (FR-025), and so does the Sync button (FR-026).
   - The status shows "in progress", the last success time and per-account errors from data-model.md `SyncState.in_progress`, `SyncState.last_success_at` and `SyncState.last_error` (FR-027).
   - The settings view writes `Setting.sync_interval_minutes` and sends `SettingsChanged`.
@@ -369,10 +369,10 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ### Implementation for User Story 5
 
-- [ ] T078 [US5] Implement `crates/daemon/src/reminders.rs` with `notify-rust` until T074 passes
-- [ ] T079 [US5] Extend `crates/daemon/src/scheduler.rs` for settings and reminder wake-ups until T075 passes; on Linux, scan for missed reminders on logind `PrepareForSleep(false)` (research R11, `dbus` approved 2026-12-01)
-- [ ] T080 [US5] Implement `crates/daemon/src/autostart.rs` and call it at daemon start on Linux until T076 passes
-- [ ] T081 [US5] Implement the sync status and Sync button in `crates/app/src/views/toolbar.rs`, the settings view in `crates/app/src/views/settings.rs`, and `SyncNow` on window open in `crates/app/src/main.rs`, until T077 passes
+- [x] T078 [US5] Implement `crates/daemon/src/reminders.rs` with `notify-rust` until T074 passes
+- [x] T079 [US5] Extend `crates/daemon/src/scheduler.rs` for settings and reminder wake-ups until T075 passes; on Linux, scan for missed reminders on logind `PrepareForSleep(false)` (research R11, `dbus` approved 2026-12-01)
+- [x] T080 [US5] Implement `crates/daemon/src/autostart.rs` and call it at daemon start on Linux until T076 passes
+- [x] T081 [US5] Implement the sync status and Sync button in `crates/app/src/views/toolbar.rs`, the settings view in `crates/app/src/views/settings.rs`, and `SyncNow` on window open in `crates/app/src/main.rs`, until T077 passes
 - [x] T104 [US5] Implement the daemon lifetime in `crates/daemon/src/lifecycle.rs`, the `ShowWindow` and `Quit` notices in `crates/core/src/ipc.rs`, and the wiring in `crates/daemon/src/main.rs`, until T101 passes
 - [x] T105 [US5] Implement the tray in `crates/daemon/src/tray.rs` with the `dbus` crate (Linux target only: `org.kde.StatusNotifierItem`, `com.canonical.dbusmenu`) until T102 passes
 - [x] T106 [US5] End the app when its window closes and handle `Quit` and `ShowWindow` in `crates/app/src/main.rs` and `crates/app/src/views/mod.rs` until T103 passes

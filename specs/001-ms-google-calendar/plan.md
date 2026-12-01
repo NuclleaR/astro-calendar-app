@@ -298,6 +298,23 @@ Changes made during implementation, recorded when they were made.
     account's address. The Google answer is sent without `If-Match`, so it never conflicts.
   - The details list the organiser, then every guest with their answer. The form edits guests
     as one field of addresses; the attendee list goes to the provider only when it changed.
+- **2026-12-01, sync and reminder details chosen during T074 … T081** (US5, for the owner to
+  confirm):
+  - A reminder is due when its time came since the daemon last looked, however long ago that
+    was (FR-036), or when its event has not started yet (an event synced after its reminder
+    time). The very first scan shows nothing older, so a new account does not flood the
+    desktop with past reminders. A notification that fails is tried again at the next wake
+    while its event is still ahead. All-day reminders count from local midnight.
+  - The notification shows the title, the start time in the time format setting, and the
+    place.
+  - After a resume (logind `PrepareForSleep(false)`) the daemon shows missed reminders and
+    also syncs. After every background sync or send it looks for reminders again, so a new
+    event's reminder is not late.
+  - The settings offer 5, 15, 30 and 60 minutes. The toolbar shows "Syncing…" or the time of
+    the last successful sync; an account's last sync error shows under it in the accounts
+    panel. The daemon clears a stale "syncing" mark at start.
+  - The autostart file is written once and never changed afterwards, so the user can turn
+    autostart off with `Hidden=true` in it.
 - **2026-11-30, UI details chosen during T040 … T045** (for the owner to confirm): the time grid
   opens scrolled to one hour before the current time; the agenda first loads one month before
   and two months after the selected month and loads another month when scrolled within 300 px

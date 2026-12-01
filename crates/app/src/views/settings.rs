@@ -1,5 +1,7 @@
-//! Settings (FR-040, FR-041): language, 12/24-hour time and the first day of the week.
+//! Settings (FR-023, FR-040, FR-041): language, 12/24-hour time, the first day of the week
+//! and the sync interval.
 
+use astro_core::ipc::Command;
 use astro_core::model::{Language, TimeFormat};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable, h_flex, v_flex};
@@ -8,6 +10,9 @@ use jiff::civil::Weekday;
 
 use super::CalendarApp;
 use crate::i18n;
+
+/// The sync intervals offered, in minutes (FR-023; 15 is the default).
+const INTERVALS: [u32; 4] = [5, 15, 30, 60];
 
 const WEEKDAYS: [(Weekday, &str); 7] = [
     (Weekday::Monday, "monday"),
@@ -45,6 +50,15 @@ impl CalendarApp {
         }
         self.week_start = day;
         self.reload();
+        cx.notify();
+    }
+
+    /// FR-023: the sync interval; the daemon applies it from the next sync on.
+    fn set_sync_interval(&mut self, minutes: u32, cx: &mut Context<Self>) {
+        if let Err(e) = self.store.set_sync_interval_minutes(minutes) {
+            eprintln!("astro-calendar: cannot save the sync interval: {e}");
+        }
+        self.link.send(&Command::SettingsChanged).ok();
         cx.notify();
     }
 
@@ -114,6 +128,16 @@ impl CalendarApp {
                 .on_click(cx.listener(move |this, _, _, cx| this.set_week_start(day, cx)))
         });
 
+        let interval = self.store.sync_interval_minutes().unwrap_or(15);
+        let intervals = INTERVALS.map(|minutes| {
+            Button::new(format!("settings-interval-{minutes}"))
+                .label(rust_i18n::t!("settings.minutes", count = minutes).into_owned())
+                .small()
+                .outline()
+                .selected(interval == minutes)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_sync_interval(minutes, cx)))
+        });
+
         let section = |title: String| {
             div()
                 .text_sm()
@@ -140,6 +164,12 @@ impl CalendarApp {
                     .gap_2()
                     .child(section(i18n::text("settings.week_start")))
                     .child(h_flex().gap_2().flex_wrap().children(weekdays)),
+            )
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(section(i18n::text("settings.sync_interval")))
+                    .child(h_flex().gap_2().flex_wrap().children(intervals)),
             )
     }
 }

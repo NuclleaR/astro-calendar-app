@@ -361,6 +361,21 @@ response.organizer:
 response.none:
   en: Unknown
   uk: Невідомо
+sync.in_progress:
+  en: Syncing…
+  uk: Синхронізація…
+sync.last_success:
+  en: "Synced %{time}"
+  uk: "Синхронізовано %{time}"
+sync.error:
+  en: "Sync failed: %{error}"
+  uk: "Помилка синхронізації: %{error}"
+settings.sync_interval:
+  en: Sync every
+  uk: Синхронізувати кожні
+settings.minutes:
+  en: "%{count} min"
+  uk: "%{count} хв"
 prompt.scope_question:
   en: This is a recurring event. Which events do you want to change?
   uk: Це подія, що повторюється. Які події змінити?

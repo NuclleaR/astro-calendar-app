@@ -374,7 +374,7 @@ impl Store {
 
     // ---------------------------------------------------------------- settings
 
-    fn setting(&self, key: &str) -> Result<Option<String>> {
+    pub(super) fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn
             .query_row("SELECT value FROM setting WHERE key = ?1", [key], |row| {
@@ -383,7 +383,7 @@ impl Store {
             .optional()?)
     }
 
-    fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+    pub(super) fn set_setting(&self, key: &str, value: &str) -> Result<()> {
         self.conn.execute(
             "INSERT INTO setting (key, value) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -494,6 +494,13 @@ impl Store {
             )
             .optional()?;
         Ok(state.unwrap_or_default())
+    }
+
+    /// At daemon start no sync runs: clears `in_progress` left by a crash (FR-027).
+    pub fn reset_sync_in_progress(&self) -> Result<()> {
+        self.conn
+            .execute("UPDATE sync_state SET in_progress = 0", [])?;
+        Ok(())
     }
 
     /// SyncState: a sync of the account started at `at`.

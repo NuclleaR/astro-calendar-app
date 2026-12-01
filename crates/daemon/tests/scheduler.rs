@@ -3,7 +3,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use astro_daemon::scheduler::{InstanceLock, Job, Jobs, Msg, SyncGate, wait_duration};
+use astro_daemon::scheduler::{InstanceLock, Job, Jobs, Msg, Schedule, SyncGate, wait_duration};
 use jiff::{Timestamp, ToSpan};
 
 fn ts(seconds: i64) -> Timestamp {
@@ -110,4 +110,53 @@ fn a_request_while_the_worker_stops_is_not_lost() {
             while jobs.next().is_some() {}
         }
     }
+}
+
+// T075: the interval from the settings and the reminder wake-up (FR-023, FR-028).
+
+#[test]
+fn the_interval_comes_from_the_settings() {
+    let dir = std::env::temp_dir().join(format!(
+        "astro-sched-{}-{}",
+        std::process::id(),
+        Timestamp::now().as_nanosecond()
+    ));
+    let store = astro_core::store::Store::open(&dir.join("astro.db")).unwrap();
+    let schedule = Schedule::from_store(&store, ts(0)).unwrap();
+    assert_eq!(schedule.next_sync(), ts(15 * 60), "15 minutes by default");
+
+    store.set_sync_interval_minutes(30).unwrap();
+    let schedule = Schedule::from_store(&store, ts(0)).unwrap();
+    assert_eq!(schedule.next_sync(), ts(30 * 60));
+}
+
+#[test]
+fn a_new_interval_applies_to_the_following_syncs() {
+    let mut schedule = Schedule::new(ts(0), 15);
+    schedule.set_interval(5);
+    assert_eq!(
+        schedule.next_sync(),
+        ts(5 * 60),
+        "counted from the last sync"
+    );
+    schedule.synced(ts(5 * 60));
+    assert_eq!(schedule.next_sync(), ts(10 * 60));
+    schedule.set_interval(0);
+    assert_eq!(
+        schedule.next_sync(),
+        ts(10 * 60),
+        "a non-positive interval is ignored"
+    );
+}
+
+#[test]
+fn the_next_reminder_shortens_the_wait() {
+    let schedule = Schedule::new(ts(0), 15);
+    assert_eq!(schedule.wait(ts(60), None), Duration::from_secs(14 * 60));
+    assert_eq!(
+        schedule.wait(ts(60), Some(ts(120))),
+        Duration::from_secs(60)
+    );
+    assert!(!schedule.sync_due(ts(60)));
+    assert!(schedule.sync_due(ts(15 * 60)));
 }

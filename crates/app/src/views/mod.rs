@@ -19,7 +19,7 @@ use std::collections::HashMap;
 
 use astro_core::ipc::{AccountErrorReason, Command, Notice};
 use astro_core::model::{
-    Account, Calendar, Event, Language, Provider, TimeFormat, ViewKind, cache_window,
+    Account, Calendar, Event, Language, Provider, SyncState, TimeFormat, ViewKind, cache_window,
 };
 use astro_core::store::{DEFAULT_WEEK_START, Store};
 use gpui_kit::component::color_picker::ColorPickerState;
@@ -73,6 +73,10 @@ pub struct CalendarApp {
     time_format: TimeFormat,
     week_start: Weekday,
     accounts: Vec<Account>,
+    /// SyncState per account, in the order of `accounts` (FR-027).
+    sync_states: Vec<(i64, SyncState)>,
+    /// Whether the sync on window open was asked for (FR-025).
+    synced_on_open: bool,
     calendars: Vec<Calendar>,
     /// Events of the current day, week or month period.
     events: Vec<Event>,
@@ -137,6 +141,8 @@ impl CalendarApp {
             time_format,
             week_start,
             accounts: Vec::new(),
+            sync_states: Vec::new(),
+            synced_on_open: false,
             calendars: Vec::new(),
             events: Vec::new(),
             agenda: agenda::Agenda::new(today),
@@ -186,6 +192,10 @@ impl CalendarApp {
         match &event {
             LinkEvent::Connected => {
                 self.connected = true;
+                // FR-025: opening the window syncs every account, once per window.
+                if !self.synced_on_open && self.link.send(&Command::SyncNow).is_ok() {
+                    self.synced_on_open = true;
+                }
                 // Ask again for ranges that failed while the daemon was away.
                 self.ranges
                     .retain(|_, state| *state != RangeState::Unavailable);
@@ -235,6 +245,10 @@ impl CalendarApp {
     fn reload(&mut self) {
         match (self.store.accounts(), self.store.calendars()) {
             (Ok(accounts), Ok(calendars)) => {
+                self.sync_states = accounts
+                    .iter()
+                    .map(|a| (a.id, self.store.sync_state(a.id).unwrap_or_default()))
+                    .collect();
                 self.accounts = accounts;
                 self.calendars = calendars;
             }
