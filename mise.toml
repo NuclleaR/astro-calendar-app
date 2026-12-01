@@ -1,0 +1,7 @@
+# Build tools for Astro Calendar. System libraries (fontconfig, wayland, xkbcommon, xcb, vulkan,
+# dbus) and clang/lld come from the distribution's package manager: mise has no prebuilt builds
+# of them.
+[tools]
+rust = { version = "stable", components = "rustfmt,clippy" }
+just = "latest"
+cmake = "latest"
