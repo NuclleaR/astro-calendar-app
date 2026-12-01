@@ -731,6 +731,28 @@ impl Provider for GoogleCalendar {
                 draft,
             } => self.update(token, calendar, target, *scope, draft),
             Write::Delete { target, scope } => self.delete(token, calendar, target, *scope),
+            // Only the user's own entry; the others stay as they are (research R10).
+            Write::Respond {
+                target,
+                response,
+                self_email,
+            } => {
+                let status = response_text(*response)
+                    .filter(|s| *s != "needsAction")
+                    .ok_or_else(|| ProviderError::Other(format!("cannot answer {response}")))?;
+                let body = json!({
+                    "attendeesOmitted": true,
+                    "attendees": [{ "email": self_email, "responseStatus": status }],
+                });
+                let updated = self.send(
+                    Method::Patch,
+                    &self.event_url(calendar, own_id(target)?),
+                    token,
+                    None,
+                    Some(&body),
+                )?;
+                Ok(map_event(&updated, calendar))
+            }
         }
     }
 }

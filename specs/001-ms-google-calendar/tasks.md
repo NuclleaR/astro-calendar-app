@@ -304,22 +304,22 @@ response.
 
 ### Tests for User Story 4 ⚠️ write first, make them fail
 
-- [ ] T068 [P] [US4] Write failing RSVP tests in `crates/daemon/tests/rsvp.rs` against `mockito`:
+- [x] T068 [P] [US4] Write failing RSVP tests in `crates/daemon/tests/rsvp.rs` against `mockito`:
   - Graph uses `POST /me/events/{id}/accept` and `/decline` with `{"sendResponse": true}`.
   - Google uses `PATCH` with `attendeesOmitted: true`, only the `self` attendee, and `sendUpdates=all`.
   - Data-model.md `PendingChange.op` = `respond` updates `Event.my_response` after the provider accepts it.
-- [ ] T069 [P] [US4] Write failing attendee tests in `crates/daemon/tests/attendees.rs` against `mockito`:
+- [x] T069 [P] [US4] Write failing attendee tests in `crates/daemon/tests/attendees.rs` against `mockito`:
   - Adding attendees sends the full list to both providers; Google adds `sendUpdates=all`.
   - The mapping fills data-model.md `Attendee.email`, `Attendee.name`, `Attendee.response`, `Attendee.is_self` and `Attendee.is_organizer`.
-- [ ] T070 [P] [US4] Write failing view tests in `crates/app/tests/event_details.rs`:
+- [x] T070 [P] [US4] Write failing view tests in `crates/app/tests/event_details.rs`:
   - The details show the organiser, the attendees and the user's own response (FR-021).
   - Accept/Decline appear only for invitations, that is when data-model.md `Event.my_response` is not `organizer`.
 
 ### Implementation for User Story 4
 
-- [ ] T071 [US4] Implement `respond` in `crates/daemon/src/provider/msgraph.rs`, `crates/daemon/src/provider/google.rs` and the push path of `crates/daemon/src/sync.rs` until T068 passes
-- [ ] T072 [US4] Implement attendee mapping and writes in both provider files until T069 passes
-- [ ] T073 [US4] Implement the event details view with Accept/Decline in `crates/app/src/views/event_details.rs`, and the attendee field in `crates/app/src/views/event_dialog.rs`, until T070 passes
+- [x] T071 [US4] Implement `respond` in `crates/daemon/src/provider/msgraph.rs`, `crates/daemon/src/provider/google.rs` and the push path of `crates/daemon/src/sync.rs` until T068 passes
+- [x] T072 [US4] Implement attendee mapping and writes in both provider files until T069 passes
+- [x] T073 [US4] Implement the event details view with Accept/Decline in `crates/app/src/views/event_details.rs`, and the attendee field in `crates/app/src/views/event_dialog.rs`, until T070 passes
 
 **Checkpoint**: US1–US4 work.
 

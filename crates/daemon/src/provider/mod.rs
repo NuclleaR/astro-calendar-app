@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use astro_core::model::{
     Attendee, Calendar, ChangeScope, Event, EventDraft, EventSnapshot, EventTime, NewCalendar,
-    NewEvent,
+    NewEvent, Response,
 };
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -98,6 +98,12 @@ pub enum Write {
     Delete {
         target: Target,
         scope: ChangeScope,
+    },
+    /// Accept or decline an invitation (FR-019). `self_email` is the user's own attendee entry.
+    Respond {
+        target: Target,
+        response: Response,
+        self_email: String,
     },
 }
 

@@ -86,6 +86,7 @@ fn kinds(writes: &[Write]) -> Vec<&'static str> {
             Write::Create { .. } => "create",
             Write::Update { .. } => "update",
             Write::Delete { .. } => "delete",
+            Write::Respond { .. } => "respond",
         })
         .collect()
 }

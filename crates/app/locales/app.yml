@@ -334,6 +334,33 @@ event.guests:
 event.not_sent:
   en: Not sent yet
   uk: Ще не надіслано
+event.my_response:
+  en: My answer
+  uk: Моя відповідь
+event.accept:
+  en: Accept
+  uk: Прийняти
+event.decline:
+  en: Decline
+  uk: Відхилити
+response.accepted:
+  en: Accepted
+  uk: Прийнято
+response.declined:
+  en: Declined
+  uk: Відхилено
+response.tentative:
+  en: Maybe
+  uk: Можливо
+response.needs_action:
+  en: No answer yet
+  uk: Ще без відповіді
+response.organizer:
+  en: Organizer
+  uk: Організатор
+response.none:
+  en: Unknown
+  uk: Невідомо
 prompt.scope_question:
   en: This is a recurring event. Which events do you want to change?
   uk: Це подія, що повторюється. Які події змінити?

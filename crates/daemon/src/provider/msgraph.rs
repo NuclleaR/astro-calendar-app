@@ -566,6 +566,26 @@ impl Provider for MsGraph {
                 draft,
             } => self.update(token, calendar, target, *scope, draft),
             Write::Delete { target, scope } => self.delete(token, target, *scope),
+            Write::Respond {
+                target, response, ..
+            } => {
+                let action = match response {
+                    Response::Accepted => "accept",
+                    Response::Declined => "decline",
+                    Response::Tentative => "tentativelyAccept",
+                    other => {
+                        return Err(ProviderError::Other(format!("cannot answer {other}")));
+                    }
+                };
+                let url = format!("{}/{action}", self.event_url(own_id(target)?));
+                self.send(
+                    Method::Post,
+                    &url,
+                    token,
+                    Some(&json!({ "sendResponse": true })),
+                )?;
+                Ok(None)
+            }
         }
     }
 }

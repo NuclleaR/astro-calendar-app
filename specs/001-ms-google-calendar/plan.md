@@ -289,6 +289,15 @@ Changes made during implementation, recorded when they were made.
     accepted anything, that account is pulled again, so a new series shows all occurrences.
     Syncs and sends run on one background worker (`scheduler::Jobs`), so no change goes out
     twice at the same time. Changes of an event with a conflict wait for the user.
+- **2026-12-01, invitation details chosen during T068 … T073** (US4, for the owner to confirm):
+  - Accept and Decline appear when the event carries an answer of the user's own (no answer
+    yet, accepted, declined, maybe). An event the user organises, or a Google event without
+    guests (no answer at all), has neither. The answer shows at once and is sent like every
+    change.
+  - Graph does not flag the user's own attendee entry; the daemon marks the entry with the
+    account's address. The Google answer is sent without `If-Match`, so it never conflicts.
+  - The details list the organiser, then every guest with their answer. The form edits guests
+    as one field of addresses; the attendee list goes to the provider only when it changed.
 - **2026-11-30, UI details chosen during T040 … T045** (for the owner to confirm): the time grid
   opens scrolled to one hour before the current time; the agenda first loads one month before
   and two months after the selected month and loads another month when scrolled within 300 px

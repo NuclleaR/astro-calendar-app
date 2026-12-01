@@ -150,7 +150,7 @@ impl Provider for FakeProvider {
                 .remote_id
                 .as_deref()
                 .map(|id| from_draft(id, draft, &format!("v{n}"))),
-            Write::Delete { .. } => None,
+            Write::Delete { .. } | Write::Respond { .. } => None,
         })
     }
 }

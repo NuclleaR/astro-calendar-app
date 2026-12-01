@@ -1,37 +1,20 @@
 //! T060: the event dialog and its prompts (FR-014 … FR-017, FR-037).
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+mod support;
 
-use astro_calendar::daemon_link::{DaemonLink, LinkConfig};
-use astro_calendar::views::{CalendarApp, Clock};
-use astro_core::ipc::{Command, Notice, PROTOCOL_VERSION, SocketName, decode_command, listen};
+use std::path::PathBuf;
+
+use astro_core::ipc::Command;
 use astro_core::model::{
     AccountKind, ChangeOp, ChangeScope, EventKind, EventTime, NewAccount, NewCalendar, NewEvent,
     PendingChange, Provider,
 };
 use astro_core::store::Store;
-use gpui_kit::base::Root;
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::{
-    AppContext, Bounds, Entity, Point, TestAppContext, Window, WindowBounds, WindowHandle,
-    WindowOptions, px, size,
-};
+use gpui_kit::TestAppContext;
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
-
-type Commands = Arc<Mutex<Vec<Command>>>;
-
-fn unique_dir() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let n = NEXT.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!("astro-dlg-{}-{n}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
+use support::{
+    click, fake_daemon, open, open_event, received, shown, type_into, unique_dir, wait_connected,
+};
 
 fn at(text: &str) -> EventTime {
     EventTime::At(text.parse::<Timestamp>().unwrap())
@@ -120,140 +103,11 @@ fn fixture() -> Fixture {
     }
 }
 
-/// A daemon that answers `Hello` and records every later command.
-fn fake_daemon() -> (SocketName, Commands) {
-    let socket = if cfg!(windows) {
-        SocketName::Namespaced(format!(
-            "astro-dlg-{}-{}",
-            std::process::id(),
-            unique_dir().display().to_string().len()
-        ))
-    } else {
-        SocketName::File(unique_dir().join("d.sock"))
-    };
-    let listener = listen(&socket).unwrap();
-    let commands: Commands = Arc::default();
-    let sink = Arc::clone(&commands);
-    std::thread::spawn(move || {
-        let mut conn = listener.accept().unwrap();
-        while let Ok(Some(line)) = conn.recv_line() {
-            match decode_command(&line) {
-                Some(Command::Hello { .. }) => conn
-                    .send(&Notice::Welcome {
-                        version: PROTOCOL_VERSION,
-                    })
-                    .unwrap(),
-                Some(command) => sink.lock().unwrap().push(command),
-                None => {}
-            }
-        }
-    });
-    (socket, commands)
-}
-
-fn open(
-    cx: &mut TestAppContext,
-    path: &Path,
-    socket: SocketName,
-) -> (WindowHandle<Root>, Entity<CalendarApp>) {
-    let store = Store::open(path).unwrap();
-    let (link, events) = DaemonLink::start(LinkConfig {
-        socket,
-        retry: Duration::from_millis(20),
-        start_daemon: Box::new(|| {}),
-    });
-    let clock = Clock::fixed(TimeZone::UTC, "2026-12-01T08:00:00Z".parse().unwrap());
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        let bounds = Bounds {
-            origin: Point::default(),
-            size: size(px(1400.), px(1000.)),
-        };
-        let (window, app) = gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |window: &mut Window, cx| {
-                cx.new(|cx| CalendarApp::new(store, link, events, clock, window, cx))
-            },
-        )
-        .unwrap();
-        (window.downcast::<Root>().unwrap(), app)
-    })
-}
-
-fn wait_connected(cx: &mut TestAppContext, app: &Entity<CalendarApp>) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        cx.run_until_parked();
-        if cx.read(|cx| app.read(cx).is_connected()) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    panic!("the app did not connect to the fake daemon");
-}
-
-fn received(commands: &Commands, wanted: &Command) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if commands.lock().unwrap().contains(wanted) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    false
-}
-
 fn changes(f: &Fixture) -> Vec<PendingChange> {
     Store::open(&f.path)
         .unwrap()
         .pending_changes(f.account)
         .unwrap()
-}
-
-/// Opens the details of an event the way a click on it does.
-fn open_event(
-    cx: &mut TestAppContext,
-    window: WindowHandle<Root>,
-    app: &Entity<CalendarApp>,
-    event: i64,
-) {
-    cx.update_window(window.into(), |_, window, cx| {
-        app.update(cx, |app, cx| app.open_event(event, window, cx));
-        window.render_frame(cx);
-    })
-    .unwrap();
-}
-
-fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) {
-    let id = id.to_owned();
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(id, cx);
-        window.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
-
-fn shown(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> bool {
-    let id = id.to_owned();
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.try_find(id).is_some()
-    })
-    .unwrap()
-}
-
-fn type_into(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str, text: &str) {
-    click(cx, window, id);
-    let text = text.to_owned();
-    cx.update_window(window.into(), |_, window, cx| window.input(&text, cx))
-        .unwrap();
-    cx.run_until_parked();
 }
 
 #[gpui_kit::test]

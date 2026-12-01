@@ -16,7 +16,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::provider::{Provider, ProviderError, Target, Window, Write};
+use crate::provider::{Provider, ProviderError, RemoteEvent, Target, Window, Write};
 
 /// Hands out access tokens for accounts (refreshing them when needed).
 pub trait TokenSource: Send + Sync {
@@ -27,6 +27,16 @@ pub trait TokenSource: Send + Sync {
 pub type NoticeSink = Arc<dyn Fn(Notice) + Send + Sync>;
 /// The engine's clock (injected in tests).
 pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
+
+/// Marks the account's own attendee entry: Graph does not flag it (FR-021).
+pub fn mark_self(mut remote: RemoteEvent, account_email: &str) -> RemoteEvent {
+    for attendee in &mut remote.attendees {
+        if attendee.email.eq_ignore_ascii_case(account_email) {
+            attendee.is_self = true;
+        }
+    }
+    remote
+}
 
 /// The window for a given local day: today − 3 months to today + 3 months (FR-030).
 pub fn window_for(today: Date) -> Window {
@@ -190,6 +200,7 @@ impl Engine {
                 store
                     .transaction(|st| {
                         for remote in &events {
+                            let remote = mark_self(remote.clone(), &account.email);
                             st.apply_remote_event(calendar.id, &remote.event, &remote.attendees)?;
                         }
                         Ok(())
@@ -269,8 +280,9 @@ impl Engine {
                 .map_err(store_error)?;
             match provider.write(&token, &calendar, &write) {
                 Ok(remote) => {
+                    let remote = remote.map(|r| mark_self(r, &account.email).snapshot());
                     store
-                        .accept_change(change.id, remote.map(|r| r.snapshot()).as_ref())
+                        .accept_change(change.id, remote.as_ref())
                         .map_err(store_error)?;
                     accepted += 1;
                     self.notify(Notice::DataChanged);
@@ -333,7 +345,27 @@ impl Engine {
                 target: target()?,
                 scope: change.scope,
             },
-            ChangeOp::Respond => return Err(invalid()),
+            ChangeOp::Respond => {
+                let target = target()?;
+                let self_email = target
+                    .attendees
+                    .iter()
+                    .find(|a| a.is_self)
+                    .map(|a| a.email.clone())
+                    .or_else(|| {
+                        store
+                            .account(change.account_id)
+                            .ok()
+                            .flatten()
+                            .map(|a| a.email)
+                    })
+                    .ok_or_else(invalid)?;
+                Write::Respond {
+                    target,
+                    response: change.response().ok_or_else(invalid)?,
+                    self_email,
+                }
+            }
         };
         Ok(Some((calendar, write)))
     }
@@ -411,6 +443,7 @@ impl Engine {
                         if let Some(id) = &remote.event.remote_id {
                             seen.insert(id.clone());
                         }
+                        let remote = mark_self(remote.clone(), &account.email);
                         st.apply_remote_event(calendar.id, &remote.event, &remote.attendees)?;
                     }
                     for remote_id in &batch.deletes {
