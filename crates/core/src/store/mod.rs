@@ -1,6 +1,8 @@
 //! The local SQLite store shared by the app and the daemon (research R4, data-model.md).
 
+mod pending;
 mod queries;
+mod reminders;
 mod remote;
 mod schema;
 

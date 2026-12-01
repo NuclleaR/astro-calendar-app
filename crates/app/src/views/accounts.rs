@@ -7,7 +7,9 @@ use astro_core::model::{AccountKind, AccountStatus, Provider};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{
+    Context, InteractiveElement, IntoElement, ParentElement, Styled, TestSupportExt, div,
+};
 
 use super::CalendarApp;
 use crate::i18n;
@@ -63,6 +65,20 @@ impl CalendarApp {
                         }),
                 )
                 .children(status.map(|text| div().text_xs().text_color(theme.warning).child(text)))
+                .children(
+                    self.sync_states
+                        .iter()
+                        .find(|(account, _)| *account == id)
+                        .and_then(|(_, state)| state.last_error.clone())
+                        .map(|error| {
+                            div()
+                                .id(format!("sync-error-{id}"))
+                                .test_support()
+                                .text_xs()
+                                .text_color(theme.danger)
+                                .child(rust_i18n::t!("sync.error", error = error).into_owned())
+                        }),
+                )
                 .when(account.status != AccountStatus::Active, |d| {
                     d.child(
                         Button::new(format!("reconnect-{id}"))

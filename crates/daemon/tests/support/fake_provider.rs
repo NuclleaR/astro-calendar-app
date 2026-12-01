@@ -4,8 +4,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
-use astro_core::model::{Calendar, EventKind, EventTime, NewCalendar, NewEvent};
-use astro_daemon::provider::{Provider, ProviderError, RemoteEvent, SyncBatch, Window};
+use astro_core::model::{Calendar, EventDraft, EventKind, EventTime, NewCalendar, NewEvent};
+use astro_daemon::provider::{Provider, ProviderError, RemoteEvent, SyncBatch, Window, Write};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -24,6 +24,12 @@ pub struct FakeProvider {
     pub calls: Mutex<Vec<SyncCall>>,
     /// Answer for `fetch_range`, the same for every calendar.
     pub range: Mutex<Result<Vec<RemoteEvent>, ProviderError>>,
+    /// Every `write` in the order it came.
+    pub writes: Mutex<Vec<Write>>,
+    /// Scripted answers for the next writes; without one a write succeeds.
+    write_results: Mutex<VecDeque<Result<Option<RemoteEvent>, ProviderError>>>,
+    /// Number of `get_event` calls.
+    pub gets: Mutex<usize>,
 }
 
 impl FakeProvider {
@@ -34,6 +40,31 @@ impl FakeProvider {
             events: Mutex::default(),
             calls: Mutex::default(),
             range: Mutex::new(Ok(Vec::new())),
+            writes: Mutex::default(),
+            write_results: Mutex::default(),
+            gets: Mutex::default(),
+        }
+    }
+
+    /// Queues the answer for the next `write`.
+    pub fn push_write(&self, result: Result<Option<RemoteEvent>, ProviderError>) {
+        self.write_results.lock().unwrap().push_back(result);
+    }
+
+    pub fn writes(&self) -> Vec<Write> {
+        self.writes.lock().unwrap().clone()
+    }
+
+    /// Sets what `get_event` returns for a remote id; `None` means deleted.
+    pub fn set_event(&self, remote_id: &str, event: Option<RemoteEvent>) {
+        let mut events = self.events.lock().unwrap();
+        match event {
+            Some(event) => {
+                events.insert(remote_id.to_owned(), event);
+            }
+            None => {
+                events.remove(remote_id);
+            }
         }
     }
 
@@ -97,7 +128,66 @@ impl Provider for FakeProvider {
         _calendar: &Calendar,
         remote_id: &str,
     ) -> Result<Option<RemoteEvent>, ProviderError> {
+        *self.gets.lock().unwrap() += 1;
         Ok(self.events.lock().unwrap().get(remote_id).cloned())
+    }
+
+    fn write(
+        &self,
+        _token: &str,
+        _calendar: &Calendar,
+        write: &Write,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        self.writes.lock().unwrap().push(write.clone());
+        if let Some(result) = self.write_results.lock().unwrap().pop_front() {
+            return result;
+        }
+        let n = self.writes.lock().unwrap().len();
+        let result = match write {
+            Write::Create { draft } => Some(from_draft(&format!("new-{n}"), draft, "v1")),
+            Write::Update { target, draft, .. } => target
+                .event
+                .remote_id
+                .as_deref()
+                .map(|id| from_draft(id, draft, &format!("v{n}"))),
+            Write::Delete { target, .. } => {
+                if let Some(id) = &target.event.remote_id {
+                    self.events.lock().unwrap().remove(id);
+                }
+                None
+            }
+            Write::Respond { .. } => None,
+        };
+        // The provider now has this version, as `get_event` will report.
+        if let Some(remote) = &result
+            && let Some(id) = &remote.event.remote_id
+        {
+            self.events
+                .lock()
+                .unwrap()
+                .insert(id.clone(), remote.clone());
+        }
+        Ok(result)
+    }
+}
+
+/// The provider's version of a written draft.
+pub fn from_draft(remote_id: &str, draft: &EventDraft, etag: &str) -> RemoteEvent {
+    let mut event = NewEvent::timed(
+        Some(remote_id.to_owned()),
+        EventKind::Single,
+        &draft.title,
+        draft.start,
+        draft.end,
+    );
+    event.all_day = draft.all_day;
+    event.location = draft.location.clone();
+    event.description = draft.description.clone();
+    event.time_zone = draft.time_zone.clone();
+    event.etag = Some(etag.to_owned());
+    RemoteEvent {
+        event,
+        attendees: Vec::new(),
     }
 }
 

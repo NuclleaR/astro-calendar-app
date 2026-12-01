@@ -34,7 +34,7 @@ own.
 - [x] T003 [P] Create `crates/daemon/Cargo.toml` (package `astro-daemon`; deps `astro-core`, `ureq` 3, `ring` at the version `ureq` already resolves, `keyring-core` with target-specific stores — Linux `dbus-secret-service-keyring-store`, macOS `apple-native-keyring-store`, Windows `windows-native-keyring-store` —, `notify-rust` with `default-features = false, features = ["d"]` on Linux and defaults elsewhere, `open`, `jiff`, `serde`, `serde_json`; dev-dep `mockito`) and a stub `crates/daemon/src/main.rs`
 - [x] T004 [P] Create `crates/app/Cargo.toml` (package `astro-calendar`; deps `astro-core`, `gpui-kit` 0.11, `jiff`; dev-dep `gpui-kit` with feature `test-support`) and `crates/app/src/main.rs` that opens one empty window
 - [x] T005 [P] Create `.gitignore` with `/target`
-- [ ] T006 [P] Create `.github/workflows/ci.yml` (research R14):
+- [x] T006 [P] Create `.github/workflows/ci.yml` (research R14):
   - ubuntu-latest installs the GPUI build packages and `mesa-vulkan-drivers`, then runs `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace`.
   - macos-latest and windows-latest run `cargo build --workspace --release` and `cargo test -p astro-core -p astro-daemon`. Paused by the owner on 2026-12-01: the workflow has the Linux job only, and it runs only when started by hand until the owner approves a release (plan.md Deviations).
   - All jobs read `ASTRO_MS_CLIENT_ID`, `ASTRO_GOOGLE_CLIENT_ID` and `ASTRO_GOOGLE_CLIENT_SECRET` from repository secrets and upload the release binaries as artifacts.
@@ -250,27 +250,27 @@ Google calendar; check Outlook and Google Calendar (quickstart.md rows 7–9).
 
 ### Tests for User Story 3 ⚠️ write first, make them fail
 
-- [ ] T055 [P] [US3] Write failing queue tests in `crates/core/tests/pending.rs`:
+- [x] T055 [P] [US3] Write failing queue tests in `crates/core/tests/pending.rs`:
   - Enqueueing a create, update or delete writes a PendingChange with data-model.md `PendingChange.op`, `PendingChange.scope`, `PendingChange.payload`, `PendingChange.base_snapshot`, `PendingChange.base_etag` and `PendingChange.state` = `queued`.
   - `PendingChange.id` keeps the order.
   - The target gets `Event.sync_state` = `pending`, and a create inserts an Event with `Event.remote_id` null.
   - Writes to a calendar with `Calendar.writable` = false are rejected (FR-015).
-- [ ] T056 [P] [US3] Write failing FR-037 tests in `crates/core/tests/series.rs`: a "this and following" or "entire series" edit on a series with later `Event.kind` = `exception` rows (data-model.md) needs confirmation; without later exceptions it does not
-- [ ] T057 [P] [US3] Write failing Graph write tests in `crates/daemon/tests/edits_msgraph.rs` against `mockito`:
+- [x] T056 [P] [US3] Write failing FR-037 tests in `crates/core/tests/series.rs`: a "this and following" or "entire series" edit on a series with later `Event.kind` = `exception` rows (data-model.md) needs confirmation; without later exceptions it does not
+- [x] T057 [P] [US3] Write failing Graph write tests in `crates/daemon/tests/edits_msgraph.rs` against `mockito`:
   - Every create/update/delete row of contracts/providers.md is covered.
   - The "following" split PATCHes `recurrence.range.endDate`, then POSTs the new series.
   - Writes send an IANA `timeZone`.
-- [ ] T058 [P] [US3] Write failing Google write tests in `crates/daemon/tests/edits_google.rs` against `mockito`:
+- [x] T058 [P] [US3] Write failing Google write tests in `crates/daemon/tests/edits_google.rs` against `mockito`:
   - Every create/update/delete row of contracts/providers.md is covered.
   - Updates send `If-Match` with the base etag and `sendUpdates=all`.
   - An instance is cancelled with `status: "cancelled"`.
   - The "following" split sets RRULE `UNTIL`, then inserts the new series.
-- [ ] T059 [P] [US3] Write failing send tests in `crates/daemon/tests/send_queue.rs` with the fake provider:
+- [x] T059 [P] [US3] Write failing send tests in `crates/daemon/tests/send_queue.rs` with the fake provider:
   - `ChangesQueued` sends at once (FR-018), in data-model.md `PendingChange.id` order.
   - An accepted change deletes its row, sets `Event.sync_state` = `synced`, and fills `Event.remote_id` and `Event.etag`.
   - A 403 on a read-only calendar and `CalendarGone` set `PendingChange.state` = `failed` with `PendingChange.error`.
   - Network errors keep the row `queued`.
-- [ ] T060 [P] [US3] Write failing view tests in `crates/app/tests/event_dialog.rs`:
+- [x] T060 [P] [US3] Write failing view tests in `crates/app/tests/event_dialog.rs`:
   - The dialog has title, start, end, all-day, location, description and recurrence (FR-014).
   - Read-only calendars get no edit or delete actions (FR-015).
   - Delete asks first (FR-016).
@@ -279,13 +279,13 @@ Google calendar; check Outlook and Google Calendar (quickstart.md rows 7–9).
 
 ### Implementation for User Story 3
 
-- [ ] T061 [US3] Implement the enqueue API in `crates/core/src/store/pending.rs` until T055 passes
-- [ ] T062 [US3] Implement later-exception detection in `crates/core/src/series.rs` until T056 passes
+- [x] T061 [US3] Implement the enqueue API in `crates/core/src/store/pending.rs` until T055 passes
+- [x] T062 [US3] Implement later-exception detection in `crates/core/src/series.rs` until T056 passes
 - [ ] T063 [US3] Verify the Google "this and following" split (RRULE `UNTIL` + new series) and what happens to later exceptions with a real Google account (research R10); record the result in `specs/001-ms-google-calendar/research.md` R10
-- [ ] T064 [US3] Implement the write operations in `crates/daemon/src/provider/msgraph.rs` until T057 passes
-- [ ] T065 [US3] Implement the write operations in `crates/daemon/src/provider/google.rs` until T058 passes
-- [ ] T066 [US3] Implement the push side of `crates/daemon/src/sync.rs` (send queued changes in order on `ChangesQueued` and after each pull) until T059 passes
-- [ ] T067 [US3] Implement the event dialog and prompts until T060 passes:
+- [x] T064 [US3] Implement the write operations in `crates/daemon/src/provider/msgraph.rs` until T057 passes
+- [x] T065 [US3] Implement the write operations in `crates/daemon/src/provider/google.rs` until T058 passes
+- [x] T066 [US3] Implement the push side of `crates/daemon/src/sync.rs` (send queued changes in order on `ChangesQueued` and after each pull) until T059 passes
+- [x] T067 [US3] Implement the event dialog and prompts until T060 passes:
   - `crates/app/src/views/event_dialog.rs` uses gpui-kit `DatePicker`, `TimeField`, `Input`, `Textarea`, `Select` (recurrence) and `Dialog`.
   - `crates/app/src/views/prompts.rs` holds the scope prompt and the delete confirmation.
   - The app writes through `crates/core/src/store/pending.rs` and sends `ChangesQueued`.
@@ -304,22 +304,22 @@ response.
 
 ### Tests for User Story 4 ⚠️ write first, make them fail
 
-- [ ] T068 [P] [US4] Write failing RSVP tests in `crates/daemon/tests/rsvp.rs` against `mockito`:
+- [x] T068 [P] [US4] Write failing RSVP tests in `crates/daemon/tests/rsvp.rs` against `mockito`:
   - Graph uses `POST /me/events/{id}/accept` and `/decline` with `{"sendResponse": true}`.
   - Google uses `PATCH` with `attendeesOmitted: true`, only the `self` attendee, and `sendUpdates=all`.
   - Data-model.md `PendingChange.op` = `respond` updates `Event.my_response` after the provider accepts it.
-- [ ] T069 [P] [US4] Write failing attendee tests in `crates/daemon/tests/attendees.rs` against `mockito`:
+- [x] T069 [P] [US4] Write failing attendee tests in `crates/daemon/tests/attendees.rs` against `mockito`:
   - Adding attendees sends the full list to both providers; Google adds `sendUpdates=all`.
   - The mapping fills data-model.md `Attendee.email`, `Attendee.name`, `Attendee.response`, `Attendee.is_self` and `Attendee.is_organizer`.
-- [ ] T070 [P] [US4] Write failing view tests in `crates/app/tests/event_details.rs`:
+- [x] T070 [P] [US4] Write failing view tests in `crates/app/tests/event_details.rs`:
   - The details show the organiser, the attendees and the user's own response (FR-021).
   - Accept/Decline appear only for invitations, that is when data-model.md `Event.my_response` is not `organizer`.
 
 ### Implementation for User Story 4
 
-- [ ] T071 [US4] Implement `respond` in `crates/daemon/src/provider/msgraph.rs`, `crates/daemon/src/provider/google.rs` and the push path of `crates/daemon/src/sync.rs` until T068 passes
-- [ ] T072 [US4] Implement attendee mapping and writes in both provider files until T069 passes
-- [ ] T073 [US4] Implement the event details view with Accept/Decline in `crates/app/src/views/event_details.rs`, and the attendee field in `crates/app/src/views/event_dialog.rs`, until T070 passes
+- [x] T071 [US4] Implement `respond` in `crates/daemon/src/provider/msgraph.rs`, `crates/daemon/src/provider/google.rs` and the push path of `crates/daemon/src/sync.rs` until T068 passes
+- [x] T072 [US4] Implement attendee mapping and writes in both provider files until T069 passes
+- [x] T073 [US4] Implement the event details view with Accept/Decline in `crates/app/src/views/event_details.rs`, and the attendee field in `crates/app/src/views/event_dialog.rs`, until T070 passes
 
 **Checkpoint**: US1–US4 work.
 
@@ -336,20 +336,20 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ### Tests for User Story 5 ⚠️ write first, make them fail
 
-- [ ] T074 [P] [US5] Write failing reminder tests in `crates/daemon/tests/reminders.rs`:
+- [x] T074 [P] [US5] Write failing reminder tests in `crates/daemon/tests/reminders.rs`:
   - Fire times come from data-model.md `Event.reminder_minutes` and `Event.start`.
   - Events of calendars with `Calendar.visible` = false produce none (FR-029).
   - Each reminder fires once via DeliveredReminder (`DeliveredReminder.event_id` + `DeliveredReminder.fire_at`).
   - At start and on every wake, every undelivered reminder whose time has passed is shown, with no cut-off (FR-036).
   - `Setting.last_reminder_scan_at` advances.
-- [ ] T075 [P] [US5] Write failing scheduler tests in `crates/daemon/tests/scheduler.rs`:
+- [x] T075 [P] [US5] Write failing scheduler tests in `crates/daemon/tests/scheduler.rs`:
   - The interval comes from data-model.md `Setting.sync_interval_minutes`.
   - `SettingsChanged` applies a new interval to the following syncs (FR-023).
   - The next reminder shortens the wait.
-- [ ] T076 [P] [US5] Write failing autostart tests in `crates/daemon/tests/autostart.rs` with a temporary `XDG_CONFIG_HOME` (research R13, Linux only):
+- [x] T076 [P] [US5] Write failing autostart tests in `crates/daemon/tests/autostart.rs` with a temporary `XDG_CONFIG_HOME` (research R13, Linux only):
   - When the file is missing, the daemon writes `autostart/astro-daemon.desktop` with its own path in `Exec`.
   - An existing file stays unchanged.
-- [ ] T077 [P] [US5] Write failing view tests in `crates/app/tests/sync_status.rs`:
+- [x] T077 [P] [US5] Write failing view tests in `crates/app/tests/sync_status.rs`:
   - Opening the window sends `SyncNow` (FR-025), and so does the Sync button (FR-026).
   - The status shows "in progress", the last success time and per-account errors from data-model.md `SyncState.in_progress`, `SyncState.last_success_at` and `SyncState.last_error` (FR-027).
   - The settings view writes `Setting.sync_interval_minutes` and sends `SettingsChanged`.
@@ -369,10 +369,10 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ### Implementation for User Story 5
 
-- [ ] T078 [US5] Implement `crates/daemon/src/reminders.rs` with `notify-rust` until T074 passes
-- [ ] T079 [US5] Extend `crates/daemon/src/scheduler.rs` for settings and reminder wake-ups until T075 passes; on Linux, scan for missed reminders on logind `PrepareForSleep(false)` (research R11, `dbus` approved 2026-12-01)
-- [ ] T080 [US5] Implement `crates/daemon/src/autostart.rs` and call it at daemon start on Linux until T076 passes
-- [ ] T081 [US5] Implement the sync status and Sync button in `crates/app/src/views/toolbar.rs`, the settings view in `crates/app/src/views/settings.rs`, and `SyncNow` on window open in `crates/app/src/main.rs`, until T077 passes
+- [x] T078 [US5] Implement `crates/daemon/src/reminders.rs` with `notify-rust` until T074 passes
+- [x] T079 [US5] Extend `crates/daemon/src/scheduler.rs` for settings and reminder wake-ups until T075 passes; on Linux, scan for missed reminders on logind `PrepareForSleep(false)` (research R11, `dbus` approved 2026-12-01)
+- [x] T080 [US5] Implement `crates/daemon/src/autostart.rs` and call it at daemon start on Linux until T076 passes
+- [x] T081 [US5] Implement the sync status and Sync button in `crates/app/src/views/toolbar.rs`, the settings view in `crates/app/src/views/settings.rs`, and `SyncNow` on window open in `crates/app/src/main.rs`, until T077 passes
 - [x] T104 [US5] Implement the daemon lifetime in `crates/daemon/src/lifecycle.rs`, the `ShowWindow` and `Quit` notices in `crates/core/src/ipc.rs`, and the wiring in `crates/daemon/src/main.rs`, until T101 passes
 - [x] T105 [US5] Implement the tray in `crates/daemon/src/tray.rs` with the `dbus` crate (Linux target only: `org.kde.StatusNotifierItem`, `com.canonical.dbusmenu`) until T102 passes
 - [x] T106 [US5] End the app when its window closes and handle `Quit` and `ShowWindow` in `crates/app/src/main.rs` and `crates/app/src/views/mod.rs` until T103 passes
@@ -391,10 +391,10 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ### Tests for User Story 6 ⚠️ write first, make them fail
 
-- [ ] T083 [P] [US6] Write failing persistence tests in `crates/core/tests/offline_queue.rs`:
+- [x] T083 [P] [US6] Write failing persistence tests in `crates/core/tests/offline_queue.rs`:
   - Queued PendingChange rows survive closing and reopening the database (FR-031).
   - A recurring create stores only the first occurrence, with data-model.md `Event.sync_state` = `pending` (FR-038; data-model.md PendingChange, recurring create rule).
-- [ ] T084 [P] [US6] Write failing conflict tests in `crates/daemon/tests/conflicts.rs` with the fake provider (FR-033):
+- [x] T084 [P] [US6] Write failing conflict tests in `crates/daemon/tests/conflicts.rs` with the fake provider (FR-033):
   - The same etag means the change is sent.
   - A different etag with equal user-visible fields also means the change is sent.
   - Different fields set `PendingChange.state` = `conflict` and create a Conflict row with data-model.md `Conflict.remote_snapshot` and `Conflict.remote_etag`.
@@ -403,16 +403,16 @@ reminder notification with the window closed; suspend over a reminder (quickstar
   - `ResolveConflict { keep: mine }` re-bases `PendingChange.base_etag` and re-queues the change.
   - `keep: theirs` deletes the change and applies the remote version.
   - Nothing is overwritten before the user chooses.
-- [ ] T085 [P] [US6] Write failing view tests in `crates/app/tests/offline_views.rs`:
+- [x] T085 [P] [US6] Write failing view tests in `crates/app/tests/offline_views.rs`:
   - Events with data-model.md `Event.sync_state` = `pending` carry a "not sent" mark (FR-032).
   - The conflict dialog shows both versions and sends `ResolveConflict`.
   - Opening a period outside the window while offline shows "not available offline" after `RangeUnavailable` (FR-030).
 
 ### Implementation for User Story 6
 
-- [ ] T086 [US6] Implement the FR-038 first-occurrence rule in `crates/core/src/store/pending.rs` until T083 passes
-- [ ] T087 [US6] Implement conflict detection and resolution in `crates/daemon/src/conflicts.rs`, called from the push path of `crates/daemon/src/sync.rs`, plus the `ResolveConflict` command, until T084 passes
-- [ ] T088 [US6] Implement the pending mark, the conflict dialog in `crates/app/src/views/conflicts.rs`, and the "not available offline" state in `crates/app/src/views/mod.rs`, until T085 passes
+- [x] T086 [US6] Implement the FR-038 first-occurrence rule in `crates/core/src/store/pending.rs` until T083 passes
+- [x] T087 [US6] Implement conflict detection and resolution in `crates/daemon/src/conflicts.rs`, called from the push path of `crates/daemon/src/sync.rs`, plus the `ResolveConflict` command, until T084 passes
+- [x] T088 [US6] Implement the pending mark, the conflict dialog in `crates/app/src/views/conflicts.rs`, and the "not available offline" state in `crates/app/src/views/mod.rs`, until T085 passes
 
 **Checkpoint**: All user stories work.
 
@@ -420,7 +420,7 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T089 [P] Write `README.md` at the repository root: what the app is, supported systems, build and test commands, and a link to `specs/001-ms-google-calendar/quickstart.md` for provider registration
+- [x] T089 [P] Write `README.md` at the repository root: what the app is, supported systems, build and test commands, and a link to `specs/001-ms-google-calendar/quickstart.md` for provider registration
 - [ ] T090 Measure the daemon's resident memory after the first full sync on the reference environment (research R16). Report the number to the owner, and record the agreed budget in `specs/001-ms-google-calendar/plan.md` Constraints and spec SC-006.
 - [ ] T091 [P] Download the macOS and Windows CI artifacts and check that each starts, connects an account and shows its calendars (FR-035, SC-008, quickstart.md row 19). Record any gaps in `specs/001-ms-google-calendar/research.md`. Waits: the owner paused the macOS and Windows builds on 2026-12-01.
 - [ ] T092 Run every scenario in `specs/001-ms-google-calendar/quickstart.md` §5 on the reference environment and fix what fails

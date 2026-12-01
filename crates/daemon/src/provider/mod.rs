@@ -6,8 +6,12 @@ pub mod msgraph;
 use std::fmt;
 use std::time::Duration;
 
-use astro_core::model::{Attendee, Calendar, NewCalendar, NewEvent};
+use astro_core::model::{
+    Attendee, Calendar, ChangeScope, Event, EventDraft, EventSnapshot, EventTime, NewCalendar,
+    NewEvent, Response,
+};
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 
 /// The local window: today − 3 months to today + 3 months (FR-030).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +25,134 @@ pub struct Window {
 pub struct RemoteEvent {
     pub event: NewEvent,
     pub attendees: Vec<Attendee>,
+}
+
+impl RemoteEvent {
+    /// The stored form: PendingChange.base_snapshot and Conflict.remote_snapshot.
+    pub fn snapshot(&self) -> EventSnapshot {
+        EventSnapshot {
+            event: self.event.clone(),
+            attendees: self.attendees.clone(),
+        }
+    }
+}
+
+/// The local rows a write refers to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// The row the user changed.
+    pub event: Event,
+    /// Its series master, for "this and following" and "entire series".
+    pub master: Option<Event>,
+    /// The attendees as stored before the change.
+    pub attendees: Vec<Attendee>,
+    /// The version the change is based on, for `If-Match`.
+    pub etag: Option<String>,
+}
+
+impl Target {
+    /// The remote id of the series master.
+    pub fn master_id(&self) -> Result<&str, ProviderError> {
+        self.event
+            .series_remote_id
+            .as_deref()
+            .ok_or_else(|| ProviderError::Other("the event is not part of a series".into()))
+    }
+
+    /// The stored master, needed to split a series.
+    pub fn master(&self) -> Result<&Event, ProviderError> {
+        self.master
+            .as_ref()
+            .ok_or_else(|| ProviderError::Other("the series is not stored locally".into()))
+    }
+
+    /// Whether the draft lists other people than the stored invitees (FR-020).
+    pub fn attendees_changed(&self, draft: &EventDraft) -> bool {
+        let normalise = |emails: Vec<String>| {
+            let mut emails: Vec<String> = emails.into_iter().map(|e| e.to_lowercase()).collect();
+            emails.sort();
+            emails.dedup();
+            emails
+        };
+        let stored = self
+            .attendees
+            .iter()
+            .filter(|a| !a.is_self && !a.is_organizer)
+            .map(|a| a.email.clone())
+            .collect();
+        normalise(stored) != normalise(draft.attendees.clone())
+    }
+}
+
+/// One change to send (contracts/providers.md, research R10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Write {
+    Create {
+        draft: EventDraft,
+    },
+    Update {
+        target: Target,
+        scope: ChangeScope,
+        draft: EventDraft,
+    },
+    Delete {
+        target: Target,
+        scope: ChangeScope,
+    },
+    /// Accept or decline an invitation (FR-019). `self_email` is the user's own attendee entry.
+    Respond {
+        target: Target,
+        response: Response,
+        self_email: String,
+    },
+}
+
+/// The zone a draft's times are written in.
+pub fn draft_zone(draft: &EventDraft) -> TimeZone {
+    draft
+        .time_zone
+        .as_deref()
+        .and_then(|name| TimeZone::get(name).ok())
+        .unwrap_or(TimeZone::UTC)
+}
+
+/// The zone of a stored event, for dates of its series.
+pub fn event_zone(event: &Event) -> TimeZone {
+    event
+        .time_zone
+        .as_deref()
+        .and_then(|name| TimeZone::get(name).ok())
+        .unwrap_or(TimeZone::UTC)
+}
+
+/// The local day of an event time.
+pub fn day_of(time: &EventTime, tz: &TimeZone) -> Date {
+    match time {
+        EventTime::Date(day) => *day,
+        EventTime::At(ts) => ts.to_zoned_datetime(tz.clone()).date(),
+    }
+}
+
+/// "Entire series" from one occurrence: the master's times moved by the same amount as the
+/// occurrence, with the new length. `None` when the kinds of time differ.
+pub fn shifted_series_times(
+    draft: &EventDraft,
+    occurrence: &Event,
+    master: &Event,
+) -> Option<(EventTime, EventTime)> {
+    match (draft.start, draft.end, occurrence.start, master.start) {
+        (EventTime::At(s), EventTime::At(e), EventTime::At(old), EventTime::At(m)) => {
+            let start = m.checked_add(s.duration_since(old)).ok()?;
+            let end = start.checked_add(e.duration_since(s)).ok()?;
+            Some((EventTime::At(start), EventTime::At(end)))
+        }
+        (EventTime::Date(s), EventTime::Date(e), EventTime::Date(old), EventTime::Date(m)) => {
+            let start = m.checked_add(old.until(s).ok()?).ok()?;
+            let end = start.checked_add(s.until(e).ok()?).ok()?;
+            Some((EventTime::Date(start), EventTime::Date(end)))
+        }
+        _ => None,
+    }
 }
 
 /// The result of one `sync_events` call, all pages included.
@@ -87,6 +219,16 @@ pub trait Provider: Send + Sync {
         token: &str,
         calendar: &Calendar,
         remote_id: &str,
+    ) -> Result<Option<RemoteEvent>, ProviderError>;
+
+    /// Sends one change. Returns the provider's version of the written event when it reports
+    /// one: the new event, the updated event or master, or the new series of a split.
+    /// Deleting an event that is already gone succeeds.
+    fn write(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        write: &Write,
     ) -> Result<Option<RemoteEvent>, ProviderError>;
 }
 

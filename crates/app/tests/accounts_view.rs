@@ -183,8 +183,13 @@ fn disconnect_asks_for_confirmation_first(cx: &mut TestAppContext) {
         assert!(window.try_find(confirm.clone()).is_none());
     })
     .unwrap();
+    // The window's own sync on open (FR-025) aside, nothing is sent before the user confirms.
     assert!(
-        commands.lock().unwrap().is_empty(),
+        !commands
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| matches!(c, Command::DisconnectAccount { .. })),
         "nothing is sent before the user confirms"
     );
 

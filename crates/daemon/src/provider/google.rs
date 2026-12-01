@@ -6,14 +6,18 @@
 use std::collections::HashSet;
 
 use astro_core::model::{
-    Attendee, Calendar, EventKind, EventSyncState, EventTime, NewCalendar, NewEvent, Response,
+    Attendee, Calendar, ChangeScope, EventDraft, EventKind, EventSyncState, EventTime, NewCalendar,
+    NewEvent, Repeat, Response,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{Provider, ProviderError, RemoteEvent, SyncBatch, Window, in_window};
+use super::{
+    Provider, ProviderError, RemoteEvent, SyncBatch, Target, Window, Write, draft_zone, in_window,
+    shifted_series_times,
+};
 use crate::http::{Http, Method};
 use crate::oauth::percent_encode;
 
@@ -285,6 +289,300 @@ fn differs_from_master(occurrence: &NewEvent, master: &NewEvent) -> bool {
         || occurrence.description != master.description
 }
 
+/// A Google `EventDateTime`: the local time with its offset and the IANA zone, or a date.
+fn google_time(time: &EventTime, draft: &EventDraft) -> Value {
+    match time {
+        EventTime::Date(day) => json!({ "date": day.to_string() }),
+        EventTime::At(ts) => {
+            let local = ts
+                .to_zoned_datetime(draft_zone(draft))
+                .strftime("%Y-%m-%dT%H:%M:%S%:z")
+                .to_string();
+            json!({
+                "dateTime": local,
+                "timeZone": draft.time_zone.as_deref().unwrap_or("UTC"),
+            })
+        }
+    }
+}
+
+fn response_text(response: Response) -> Option<&'static str> {
+    match response {
+        Response::Accepted => Some("accepted"),
+        Response::Declined => Some("declined"),
+        Response::Tentative => Some("tentative"),
+        Response::NeedsAction => Some("needsAction"),
+        Response::None | Response::Organizer => None,
+    }
+}
+
+fn event_body(draft: &EventDraft, start: &EventTime, end: &EventTime) -> Value {
+    json!({
+        "summary": draft.title,
+        "description": draft.description,
+        "location": draft.location,
+        "start": google_time(start, draft),
+        "end": google_time(end, draft),
+    })
+}
+
+/// The full attendee list (FR-020): the user's own and the organiser's entries, then the
+/// draft's addresses; known answers are kept so they are not reset.
+fn attendees_body(draft: &EventDraft, known: &[Attendee]) -> Value {
+    let entry = |email: &str, known: Option<&Attendee>| {
+        let mut entry = json!({ "email": email });
+        if let Some(status) = known.and_then(|a| response_text(a.response)) {
+            entry["responseStatus"] = json!(status);
+        }
+        entry
+    };
+    let mut list: Vec<Value> = known
+        .iter()
+        .filter(|a| a.is_self || a.is_organizer)
+        .map(|a| entry(&a.email, Some(a)))
+        .collect();
+    for email in &draft.attendees {
+        let already = known
+            .iter()
+            .any(|a| (a.is_self || a.is_organizer) && a.email.eq_ignore_ascii_case(email));
+        if !already {
+            let found = known.iter().find(|a| a.email.eq_ignore_ascii_case(email));
+            list.push(entry(email, found));
+        }
+    }
+    Value::Array(list)
+}
+
+/// The RRULE parts without `COUNT` and `UNTIL`.
+fn rule_parts(line: &str) -> Vec<&str> {
+    line.trim_start_matches("RRULE:")
+        .split(';')
+        .filter(|part| {
+            !part.starts_with("COUNT=") && !part.starts_with("UNTIL=") && !part.is_empty()
+        })
+        .collect()
+}
+
+fn recurrence_lines(text: Option<&str>) -> Result<Vec<String>, ProviderError> {
+    text.and_then(|t| serde_json::from_str::<Vec<String>>(t).ok())
+        .ok_or_else(|| ProviderError::Other("the series has no recurrence".into()))
+}
+
+impl GoogleCalendar {
+    fn event_url(&self, calendar: &Calendar, remote_id: &str) -> String {
+        format!(
+            "{}/{}?sendUpdates=all",
+            self.events_url(calendar),
+            percent_encode(remote_id)
+        )
+    }
+
+    fn send(
+        &self,
+        method: Method,
+        url: &str,
+        token: &str,
+        etag: Option<&str>,
+        body: Option<&Value>,
+    ) -> Result<Value, ProviderError> {
+        let headers: Vec<(&str, &str)> = etag.map(|e| ("If-Match", e)).into_iter().collect();
+        Ok(self.http.request(method, url, token, &headers, body)?.body)
+    }
+
+    fn insert(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        body: &Value,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        let url = format!("{}?sendUpdates=all", self.events_url(calendar));
+        let created = self.send(Method::Post, &url, token, None, Some(body))?;
+        Ok(map_event(&created, calendar))
+    }
+
+    /// Ends the series one second (or one day) before the split occurrence with `UNTIL`;
+    /// `None` when the occurrence is the series' first one. Returns the master's RRULE lines.
+    fn end_series(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        target: &Target,
+    ) -> Result<Option<Vec<String>>, ProviderError> {
+        let master = target.master()?;
+        let lines = recurrence_lines(master.recurrence.as_deref())?;
+        let position = target.event.series_position();
+        let until = match (position, master.start) {
+            (EventTime::At(at), EventTime::At(first)) if at > first => at
+                .checked_sub(jiff::SignedDuration::from_secs(1))
+                .ok()
+                .map(|t| t.strftime("%Y%m%dT%H%M%SZ").to_string()),
+            (EventTime::Date(day), EventTime::Date(first)) if day > first => day
+                .yesterday()
+                .ok()
+                .map(|d| d.strftime("%Y%m%d").to_string()),
+            _ => None,
+        };
+        let Some(until) = until else {
+            return Ok(None);
+        };
+        let ended: Vec<String> = lines
+            .iter()
+            .map(|line| {
+                if line.starts_with("RRULE:") {
+                    let until = format!("UNTIL={until}");
+                    let mut parts = rule_parts(line);
+                    parts.push(&until);
+                    format!("RRULE:{}", parts.join(";"))
+                } else {
+                    line.clone()
+                }
+            })
+            .collect();
+        self.send(
+            Method::Patch,
+            &self.event_url(calendar, target.master_id()?),
+            token,
+            master.etag.as_deref(),
+            Some(&json!({ "recurrence": ended })),
+        )?;
+        Ok(Some(lines))
+    }
+
+    fn update(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        target: &Target,
+        scope: ChangeScope,
+        draft: &EventDraft,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        let mut body = event_body(draft, &draft.start, &draft.end);
+        if target.attendees_changed(draft) {
+            body["attendees"] = attendees_body(draft, &target.attendees);
+        }
+        let series = match scope {
+            ChangeScope::Following => match self.end_series(token, calendar, target)? {
+                Some(lines) => {
+                    // The new series keeps the rule and its end date, not its count.
+                    let next: Vec<String> = lines
+                        .iter()
+                        .filter(|line| line.starts_with("RRULE:"))
+                        .map(|line| {
+                            let until = line
+                                .trim_start_matches("RRULE:")
+                                .split(';')
+                                .find(|p| p.starts_with("UNTIL="));
+                            let mut parts = rule_parts(line);
+                            parts.extend(until);
+                            format!("RRULE:{}", parts.join(";"))
+                        })
+                        .collect();
+                    body["recurrence"] = json!(next);
+                    body["attendees"] = attendees_body(draft, &target.attendees);
+                    return self.insert(token, calendar, &body);
+                }
+                None => true,
+            },
+            ChangeScope::Series => true,
+            ChangeScope::This | ChangeScope::None => false,
+        };
+        let (url, etag) = if series {
+            match target
+                .master
+                .as_ref()
+                .and_then(|master| shifted_series_times(draft, &target.event, master))
+            {
+                Some((start, end)) => {
+                    body["start"] = google_time(&start, draft);
+                    body["end"] = google_time(&end, draft);
+                }
+                None => {
+                    let fields = body.as_object_mut().expect("an object");
+                    fields.remove("start");
+                    fields.remove("end");
+                }
+            }
+            (
+                self.event_url(calendar, target.master_id()?),
+                target.master.as_ref().and_then(|m| m.etag.clone()),
+            )
+        } else {
+            (
+                self.event_url(calendar, own_id(target)?),
+                target.etag.clone(),
+            )
+        };
+        let updated = self.send(Method::Patch, &url, token, etag.as_deref(), Some(&body))?;
+        Ok(map_event(&updated, calendar))
+    }
+
+    fn delete(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        target: &Target,
+        scope: ChangeScope,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        let result = match scope {
+            ChangeScope::Following => match self.end_series(token, calendar, target)? {
+                Some(_) => return Ok(None),
+                None => self.send(
+                    Method::Delete,
+                    &self.event_url(calendar, target.master_id()?),
+                    token,
+                    None,
+                    None,
+                ),
+            },
+            ChangeScope::Series => self.send(
+                Method::Delete,
+                &self.event_url(calendar, target.master_id()?),
+                token,
+                None,
+                None,
+            ),
+            // One occurrence is cancelled, not deleted (contracts/providers.md).
+            ChangeScope::This => self.send(
+                Method::Patch,
+                &self.event_url(calendar, own_id(target)?),
+                token,
+                target.etag.as_deref(),
+                Some(&json!({ "status": "cancelled" })),
+            ),
+            ChangeScope::None => self.send(
+                Method::Delete,
+                &self.event_url(calendar, own_id(target)?),
+                token,
+                None,
+                None,
+            ),
+        };
+        match result {
+            // 410 Gone maps to CursorExpired: the event is deleted already.
+            Ok(_) | Err(ProviderError::NotFound | ProviderError::CursorExpired) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// The remote id of the row itself; a new event has none until its create is accepted.
+fn own_id(target: &Target) -> Result<&str, ProviderError> {
+    target
+        .event
+        .remote_id
+        .as_deref()
+        .ok_or_else(|| ProviderError::Other("the event was not created in the provider yet".into()))
+}
+
+fn rrule_for(repeat: Repeat) -> &'static str {
+    match repeat {
+        Repeat::Daily => "RRULE:FREQ=DAILY",
+        Repeat::Weekly => "RRULE:FREQ=WEEKLY",
+        Repeat::Monthly => "RRULE:FREQ=MONTHLY",
+        Repeat::Yearly => "RRULE:FREQ=YEARLY",
+    }
+}
+
 impl Provider for GoogleCalendar {
     /// The whole calendar list on every sync, like Graph: the engine removes calendars that are
     /// no longer listed.
@@ -407,6 +705,54 @@ impl Provider for GoogleCalendar {
             // 410 Gone: the event was deleted.
             Err(ProviderError::NotFound | ProviderError::CursorExpired) => Ok(None),
             Err(e) => Err(e),
+        }
+    }
+
+    fn write(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        write: &Write,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        match write {
+            Write::Create { draft } => {
+                let mut body = event_body(draft, &draft.start, &draft.end);
+                if let Some(repeat) = draft.repeat {
+                    body["recurrence"] = json!([rrule_for(repeat)]);
+                }
+                if !draft.attendees.is_empty() {
+                    body["attendees"] = attendees_body(draft, &[]);
+                }
+                self.insert(token, calendar, &body)
+            }
+            Write::Update {
+                target,
+                scope,
+                draft,
+            } => self.update(token, calendar, target, *scope, draft),
+            Write::Delete { target, scope } => self.delete(token, calendar, target, *scope),
+            // Only the user's own entry; the others stay as they are (research R10).
+            Write::Respond {
+                target,
+                response,
+                self_email,
+            } => {
+                let status = response_text(*response)
+                    .filter(|s| *s != "needsAction")
+                    .ok_or_else(|| ProviderError::Other(format!("cannot answer {response}")))?;
+                let body = json!({
+                    "attendeesOmitted": true,
+                    "attendees": [{ "email": self_email, "responseStatus": status }],
+                });
+                let updated = self.send(
+                    Method::Patch,
+                    &self.event_url(calendar, own_id(target)?),
+                    token,
+                    None,
+                    Some(&body),
+                )?;
+                Ok(map_event(&updated, calendar))
+            }
         }
     }
 }

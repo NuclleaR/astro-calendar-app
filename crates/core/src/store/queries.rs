@@ -333,7 +333,8 @@ impl Store {
     }
 
     /// Events that intersect `[from, to)` in `tz`, from visible calendars, without masters and
-    /// without events that have a pending delete (data-model.md Event).
+    /// without events that a pending delete covers: the event itself, its whole series, or the
+    /// series from that occurrence on (data-model.md Event, FR-017).
     pub fn events_in_period(&self, from: Date, to: Date, tz: &TimeZone) -> Result<Vec<Event>> {
         let start_of = |date: Date| -> Result<String> {
             let ts = tz
@@ -344,8 +345,16 @@ impl Store {
         let sql = format!(
             "SELECT {EVENT_COLUMNS} FROM event e JOIN calendar c ON c.id = e.calendar_id
              WHERE c.visible = 1 AND e.kind != 'master'
-               AND NOT EXISTS (SELECT 1 FROM pending_change p
-                               WHERE p.event_id = e.id AND p.op = 'delete')
+               AND NOT EXISTS (
+                   SELECT 1 FROM pending_change p JOIN event t ON t.id = p.event_id
+                   WHERE p.op = 'delete' AND p.state != 'failed'
+                     AND (p.event_id = e.id
+                       OR (p.scope IN ('series', 'following')
+                           AND t.calendar_id = e.calendar_id
+                           AND e.series_remote_id = t.series_remote_id
+                           AND (p.scope = 'series'
+                             OR COALESCE(e.original_start, e.start)
+                                >= COALESCE(t.original_start, t.start)))))
                AND ((e.all_day = 0 AND e.start < ?1 AND e.\"end\" > ?2)
                  OR (e.all_day = 1 AND e.start < ?3 AND e.\"end\" > ?4))
              ORDER BY e.start, e.id"
@@ -365,7 +374,7 @@ impl Store {
 
     // ---------------------------------------------------------------- settings
 
-    fn setting(&self, key: &str) -> Result<Option<String>> {
+    pub(super) fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn
             .query_row("SELECT value FROM setting WHERE key = ?1", [key], |row| {
@@ -374,7 +383,7 @@ impl Store {
             .optional()?)
     }
 
-    fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+    pub(super) fn set_setting(&self, key: &str, value: &str) -> Result<()> {
         self.conn.execute(
             "INSERT INTO setting (key, value) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -485,6 +494,13 @@ impl Store {
             )
             .optional()?;
         Ok(state.unwrap_or_default())
+    }
+
+    /// At daemon start no sync runs: clears `in_progress` left by a crash (FR-027).
+    pub fn reset_sync_in_progress(&self) -> Result<()> {
+        self.conn
+            .execute("UPDATE sync_state SET in_progress = 0", [])?;
+        Ok(())
     }
 
     /// SyncState: a sync of the account started at `at`.

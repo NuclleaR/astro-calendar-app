@@ -5,7 +5,11 @@ mod accounts;
 mod agenda;
 mod calendars;
 mod clock;
+mod conflicts;
+mod event_details;
+mod event_dialog;
 mod month;
+mod prompts;
 mod settings;
 mod time_grid;
 mod toolbar;
@@ -16,14 +20,15 @@ use std::collections::HashMap;
 
 use astro_core::ipc::{AccountErrorReason, Command, Notice};
 use astro_core::model::{
-    Account, Calendar, Event, Language, Provider, TimeFormat, ViewKind, cache_window,
+    Account, Calendar, ChangeState, Event, Language, PendingChange, Provider, SyncState,
+    TimeFormat, ViewKind, cache_window,
 };
 use astro_core::store::{DEFAULT_WEEK_START, Store};
 use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement, QuitMode, Render, Rgba,
-    Styled, Subscription, Window, div, rgb,
+    AnyElement, App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement,
+    QuitMode, Render, Rgba, Styled, Subscription, TestSupportExt, Window, div, rgb,
 };
 use jiff::civil::{Date, Weekday};
 
@@ -70,6 +75,10 @@ pub struct CalendarApp {
     time_format: TimeFormat,
     week_start: Weekday,
     accounts: Vec<Account>,
+    /// SyncState per account, in the order of `accounts` (FR-027).
+    sync_states: Vec<(i64, SyncState)>,
+    /// Whether the sync on window open was asked for (FR-025).
+    synced_on_open: bool,
     calendars: Vec<Calendar>,
     /// Events of the current day, week or month period.
     events: Vec<Event>,
@@ -82,6 +91,13 @@ pub struct CalendarApp {
     pickers: HashMap<i64, (Entity<ColorPickerState>, Subscription)>,
     /// The account whose disconnect waits for confirmation (FR-007).
     confirm_disconnect: Option<i64>,
+    /// Event details or the event form, in place of the calendar body.
+    panel: Option<event_dialog::EventPanel>,
+    /// A question before a change (FR-016, FR-017, FR-037).
+    prompt: Option<prompts::Prompt>,
+    /// Changes in conflict and changes the provider refused (FR-033).
+    conflicts: Vec<PendingChange>,
+    failed: Vec<PendingChange>,
     /// Keeps the theme in step with the system appearance (FR-043).
     _appearance: Subscription,
 }
@@ -130,6 +146,8 @@ impl CalendarApp {
             time_format,
             week_start,
             accounts: Vec::new(),
+            sync_states: Vec::new(),
+            synced_on_open: false,
             calendars: Vec::new(),
             events: Vec::new(),
             agenda: agenda::Agenda::new(today),
@@ -139,6 +157,10 @@ impl CalendarApp {
             settings_open: false,
             pickers: HashMap::new(),
             confirm_disconnect: None,
+            panel: None,
+            prompt: None,
+            conflicts: Vec::new(),
+            failed: Vec::new(),
             _appearance: appearance,
         };
         app.reload();
@@ -177,6 +199,10 @@ impl CalendarApp {
         match &event {
             LinkEvent::Connected => {
                 self.connected = true;
+                // FR-025: opening the window syncs every account, once per window.
+                if !self.synced_on_open && self.link.send(&Command::SyncNow).is_ok() {
+                    self.synced_on_open = true;
+                }
                 // Ask again for ranges that failed while the daemon was away.
                 self.ranges
                     .retain(|_, state| *state != RangeState::Unavailable);
@@ -226,11 +252,23 @@ impl CalendarApp {
     fn reload(&mut self) {
         match (self.store.accounts(), self.store.calendars()) {
             (Ok(accounts), Ok(calendars)) => {
+                self.sync_states = accounts
+                    .iter()
+                    .map(|a| (a.id, self.store.sync_state(a.id).unwrap_or_default()))
+                    .collect();
                 self.accounts = accounts;
                 self.calendars = calendars;
             }
             (Err(e), _) | (_, Err(e)) => eprintln!("astro-calendar: cannot read the store: {e}"),
         }
+        self.conflicts = self
+            .store
+            .changes_in_state(ChangeState::Conflict)
+            .unwrap_or_default();
+        self.failed = self
+            .store
+            .changes_in_state(ChangeState::Failed)
+            .unwrap_or_default();
         let tz = self.clock.tz().clone();
         if self.view == ViewKind::Agenda {
             self.agenda.reload(&self.store, &tz);
@@ -277,6 +315,8 @@ impl CalendarApp {
     fn set_view(&mut self, view: ViewKind, cx: &mut Context<Self>) {
         self.view = view;
         self.settings_open = false;
+        self.panel = None;
+        self.prompt = None;
         if let Err(e) = self.store.set_last_view(view) {
             eprintln!("astro-calendar: cannot save the view: {e}");
         }
@@ -355,13 +395,15 @@ impl CalendarApp {
             let period = self.period();
             (period.start, period.end)
         };
-        let key = match self.range_state(start, end)? {
-            RangeState::Loading => "agenda.loading",
-            RangeState::Unavailable => "agenda.not_available_offline",
+        let (key, id) = match self.range_state(start, end)? {
+            RangeState::Loading => ("agenda.loading", "range-loading"),
+            RangeState::Unavailable => ("agenda.not_available_offline", "range-unavailable"),
         };
         let theme = cx.theme();
         Some(
             div()
+                .id(id)
+                .test_support()
                 .px_3()
                 .py_1()
                 .text_sm()
@@ -398,6 +440,8 @@ impl Render for CalendarApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = if self.settings_open {
             self.render_settings(cx).into_any_element()
+        } else if let Some(panel) = self.render_event_panel(window, cx) {
+            panel
         } else {
             match self.view {
                 ViewKind::Day | ViewKind::Week => self.render_time_grid(window, cx),
@@ -418,6 +462,7 @@ impl Render for CalendarApp {
                     .h_full()
                     .min_w_0()
                     .child(self.render_toolbar(cx))
+                    .children(self.render_changes(cx))
                     .children(self.render_banner(cx))
                     .child(div().flex_1().min_h_0().child(body)),
             )

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 
-use astro_core::ipc::{Command, Notice, listen, socket_name};
+use astro_core::ipc::{Command, Keep, Notice, listen, socket_name};
 use astro_core::model::Provider as ProviderKind;
 use astro_core::paths;
 use astro_core::store::Store;
@@ -14,14 +14,18 @@ use astro_daemon::http::Http;
 use astro_daemon::lifecycle::{AppStarter, Lifecycle, Next, app_path};
 use astro_daemon::provider::google::GoogleCalendar;
 use astro_daemon::provider::msgraph::MsGraph;
-use astro_daemon::scheduler::{InstanceLock, Msg, SyncGate, wait_duration};
+use astro_daemon::reminders::{DesktopNotifier, Reminders};
+#[cfg(target_os = "linux")]
+use astro_daemon::scheduler;
+use astro_daemon::scheduler::{InstanceLock, Job, Jobs, Msg, Schedule};
 use astro_daemon::secrets::{OsSecretStore, SecretStore};
 use astro_daemon::server::{Clients, serve};
 use astro_daemon::sync::Engine;
 use astro_daemon::tokens::OAuthTokens;
 #[cfg(target_os = "linux")]
 use astro_daemon::tray::{self, Bus, Tray};
-use jiff::{Timestamp, ToSpan};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 type BoxError = Box<dyn std::error::Error>;
 
@@ -42,6 +46,8 @@ struct Daemon {
     tokens: Arc<OAuthTokens>,
     clients: Clients,
     scheduler: Sender<Msg>,
+    /// Syncs and sends run one at a time in the background.
+    jobs: Arc<Jobs>,
     db_path: std::path::PathBuf,
     #[cfg(target_os = "linux")]
     tray: Option<Tray>,
@@ -82,6 +88,11 @@ fn run() -> Result<(), BoxError> {
     };
     let db_path = paths::database_path(&data_dir);
     let store = Store::open(&db_path)?;
+    // No sync runs yet; a crash may have left one marked as running (FR-027).
+    store.reset_sync_in_progress()?;
+    #[cfg(target_os = "linux")]
+    install_autostart();
+    let reminders = Reminders::new(Arc::new(DesktopNotifier), TimeZone::system());
 
     let http = Http::new();
     let clients = Clients::default();
@@ -132,6 +143,17 @@ fn run() -> Result<(), BoxError> {
         AppStarter::new(app_path(&std::env::current_exe()?)),
     );
 
+    // Missed reminders right at resume, not at the next scheduled wake (research R11).
+    #[cfg(target_os = "linux")]
+    {
+        let resumed = tx.clone();
+        if let Err(e) = scheduler::watch_resume(None, move || {
+            let _ = resumed.send(Msg::Resumed);
+        }) {
+            eprintln!("astro-daemon: cannot watch for resume from suspend: {e}");
+        }
+    }
+
     let listener = listen(&socket_name(&data_dir)?)?;
     let server_clients = clients.clone();
     let server_tx = tx.clone();
@@ -144,31 +166,38 @@ fn run() -> Result<(), BoxError> {
         tokens,
         clients,
         scheduler: tx,
+        jobs: Arc::new(Jobs::default()),
         db_path,
         #[cfg(target_os = "linux")]
         tray,
     };
-    let gate = Arc::new(SyncGate::default());
-    let mut last_sync = Timestamp::now();
-    start_sync(&daemon.engine, &gate);
+    let mut schedule = Schedule::from_store(&store, Timestamp::now())?;
+    run_job(&daemon, Job::Sync);
+    // FR-036: reminders missed while the daemon was not running, at once.
+    let mut next_reminder = scan_reminders(&reminders, &store);
     loop {
-        let interval = i64::from(store.sync_interval_minutes()?);
-        let next_sync = last_sync
-            .checked_add(interval.minutes())
-            .unwrap_or(last_sync);
-        let wait = wait_duration(Timestamp::now(), next_sync, None);
+        let wait = schedule.wait(Timestamp::now(), next_reminder);
         match rx.recv_timeout(wait) {
-            Ok(Msg::SyncNow) => {
-                start_sync(&daemon.engine, &gate);
-                last_sync = Timestamp::now();
+            // Window opened, Sync button, new account; after a resume the data is stale too.
+            Ok(Msg::SyncNow | Msg::Resumed) => {
+                run_job(&daemon, Job::Sync);
+                schedule.synced(Timestamp::now());
             }
             Err(RecvTimeoutError::Timeout) => {
-                if Timestamp::now() >= next_sync {
-                    start_sync(&daemon.engine, &gate);
-                    last_sync = Timestamp::now();
+                if schedule.sync_due(Timestamp::now()) {
+                    run_job(&daemon, Job::Sync);
+                    schedule.synced(Timestamp::now());
                 }
             }
-            Ok(Msg::Command(command)) => handle_command(command, &daemon),
+            // A sync or a send changed events: their reminders are looked at below.
+            Ok(Msg::DataChanged) => {}
+            Ok(Msg::Command(command)) => {
+                if command == Command::SettingsChanged {
+                    // FR-023: the new interval applies to the following syncs.
+                    schedule.set_interval(store.sync_interval_minutes()?);
+                }
+                handle_command(command, &daemon);
+            }
             Ok(Msg::AppDisconnected) => {
                 if lifecycle.app_disconnected() == Next::Stop {
                     eprintln!("astro-daemon: the last app closed and there is no tray; stopping");
@@ -183,21 +212,78 @@ fn run() -> Result<(), BoxError> {
             }
             Ok(Msg::Shutdown) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
+        // Every wake shows what came due (FR-029, FR-036) and finds the next reminder.
+        next_reminder = scan_reminders(&reminders, &store);
     }
 }
 
-/// Starts a background sync unless one is running (a request during a sync is folded in).
-fn start_sync(engine: &Arc<Engine>, gate: &Arc<SyncGate>) {
-    let Some(guard) = gate.try_begin_owned() else {
+/// FR-022: start at login. Written once; the user's own changes to the file are kept.
+#[cfg(target_os = "linux")]
+fn install_autostart() {
+    let (Some(file), Ok(exe)) = (
+        astro_daemon::autostart::user_desktop_file(),
+        std::env::current_exe(),
+    ) else {
         return;
     };
-    let engine = Arc::clone(engine);
+    match astro_daemon::autostart::ensure(&file, &exe) {
+        Ok(true) => eprintln!("astro-daemon: added {} to autostart", exe.display()),
+        Ok(false) => {}
+        Err(e) => eprintln!("astro-daemon: cannot write {}: {e}", file.display()),
+    }
+}
+
+/// Shows due reminders; returns the next one. Errors are logged, the daemon keeps running.
+fn scan_reminders(reminders: &Reminders, store: &Store) -> Option<Timestamp> {
+    match reminders.scan(store, Timestamp::now()) {
+        Ok(next) => next,
+        Err(e) => {
+            eprintln!("astro-daemon: cannot look for reminders: {e}");
+            None
+        }
+    }
+}
+
+/// Runs a sync or a send in the background. A request while one runs is folded into one more
+/// run, so a change is never sent twice at the same time.
+fn run_job(daemon: &Daemon, job: Job) {
+    if !daemon.jobs.request(job) {
+        return;
+    }
+    let engine = Arc::clone(&daemon.engine);
+    let jobs = Arc::clone(&daemon.jobs);
+    let scheduler = daemon.scheduler.clone();
     std::thread::spawn(move || {
-        let _guard = guard;
-        for (account_id, result) in engine.sync_all() {
-            if let Err(e) = result {
-                eprintln!("astro-daemon: sync of account {account_id} failed: {e}");
+        while let Some(job) = jobs.next() {
+            match job {
+                Job::Sync => {
+                    for (account_id, result) in engine.sync_all() {
+                        if let Err(e) = result {
+                            eprintln!("astro-daemon: sync of account {account_id} failed: {e}");
+                        }
+                    }
+                }
+                Job::Push => {
+                    for (account_id, result) in engine.push_all() {
+                        match result {
+                            // A new series or a split brings occurrences: pull them now.
+                            Ok(accepted) if accepted > 0 => {
+                                if let Err(e) = engine.sync_account(account_id) {
+                                    eprintln!(
+                                        "astro-daemon: sync of account {account_id} failed: {e}"
+                                    );
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(e) => eprintln!(
+                                "astro-daemon: sending changes of account {account_id} failed: {e}"
+                            ),
+                        }
+                    }
+                }
             }
+            // New or changed events may bring reminders; a closed scheduler means stopping.
+            let _ = scheduler.send(Msg::DataChanged);
         }
     });
 }
@@ -245,6 +331,32 @@ fn handle_command(command: Command, daemon: &Daemon) {
                     connect(daemon, provider, Some(account_id));
                 }
                 None => eprintln!("astro-daemon: reconnect of unknown account {account_id}"),
+            }
+        }
+        // FR-018: the app queued changes; send them now.
+        Command::ChangesQueued => run_job(daemon, Job::Push),
+        // FR-033: the store change is local; "keep mine" is sent by the send job.
+        Command::ResolveConflict {
+            pending_change_id,
+            keep,
+        } => {
+            let resolved = Store::open(&daemon.db_path)
+                .map_err(|e| e.to_string())
+                .and_then(|store| {
+                    match keep {
+                        Keep::Mine => store.keep_mine(pending_change_id),
+                        Keep::Theirs => store.keep_theirs(pending_change_id),
+                    }
+                    .map_err(|e| e.to_string())
+                });
+            match resolved {
+                Ok(()) => {
+                    daemon.clients.broadcast(&Notice::DataChanged);
+                    run_job(daemon, Job::Push);
+                }
+                Err(e) => {
+                    eprintln!("astro-daemon: cannot resolve conflict {pending_change_id}: {e}")
+                }
             }
         }
         Command::FetchRange { start, end } => {

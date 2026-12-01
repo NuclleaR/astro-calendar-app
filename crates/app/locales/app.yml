@@ -252,6 +252,194 @@ month.of.12:
   en: December
   uk: грудня
 
+# Events (FR-014 … FR-017, FR-037)
+event.new:
+  en: New event
+  uk: Нова подія
+event.title:
+  en: Title
+  uk: Назва
+event.start:
+  en: Starts
+  uk: Початок
+event.end:
+  en: Ends
+  uk: Кінець
+event.all_day:
+  en: All day
+  uk: Весь день
+event.location:
+  en: Location
+  uk: Місце
+event.description:
+  en: Notes
+  uk: Нотатки
+event.repeat:
+  en: Repeat
+  uk: Повторення
+event.repeat.none:
+  en: Does not repeat
+  uk: Не повторюється
+event.repeat.daily:
+  en: Every day
+  uk: Щодня
+event.repeat.weekly:
+  en: Every week
+  uk: Щотижня
+event.repeat.monthly:
+  en: Every month
+  uk: Щомісяця
+event.repeat.yearly:
+  en: Every year
+  uk: Щороку
+event.attendees:
+  en: Guests (email addresses, separated by commas)
+  uk: Гості (адреси email через кому)
+event.calendar:
+  en: Calendar
+  uk: Календар
+event.save:
+  en: Save
+  uk: Зберегти
+event.edit:
+  en: Edit
+  uk: Змінити
+event.delete:
+  en: Delete
+  uk: Видалити
+event.close:
+  en: Close
+  uk: Закрити
+event.read_only:
+  en: This calendar is read-only.
+  uk: Цей календар лише для читання.
+event.no_writable_calendar:
+  en: No calendar accepts new events.
+  uk: Немає календаря, у який можна додати подію.
+event.invalid_times:
+  en: The event must end after it starts.
+  uk: Подія має закінчуватися після початку.
+event.invalid_email:
+  en: "Not an email address: %{email}"
+  uk: "Це не адреса email: %{email}"
+event.save_failed:
+  en: "The change was not saved: %{detail}"
+  uk: "Зміну не збережено: %{detail}"
+event.organizer:
+  en: Organizer
+  uk: Організатор
+event.guests:
+  en: Guests
+  uk: Гості
+event.not_sent:
+  en: Not sent yet
+  uk: Ще не надіслано
+event.my_response:
+  en: My answer
+  uk: Моя відповідь
+event.accept:
+  en: Accept
+  uk: Прийняти
+event.decline:
+  en: Decline
+  uk: Відхилити
+response.accepted:
+  en: Accepted
+  uk: Прийнято
+response.declined:
+  en: Declined
+  uk: Відхилено
+response.tentative:
+  en: Maybe
+  uk: Можливо
+response.needs_action:
+  en: No answer yet
+  uk: Ще без відповіді
+response.organizer:
+  en: Organizer
+  uk: Організатор
+response.none:
+  en: Unknown
+  uk: Невідомо
+sync.in_progress:
+  en: Syncing…
+  uk: Синхронізація…
+sync.last_success:
+  en: "Synced %{time}"
+  uk: "Синхронізовано %{time}"
+sync.error:
+  en: "Sync failed: %{error}"
+  uk: "Помилка синхронізації: %{error}"
+settings.sync_interval:
+  en: Sync every
+  uk: Синхронізувати кожні
+settings.minutes:
+  en: "%{count} min"
+  uk: "%{count} хв"
+event.conflict:
+  en: Changed in two places
+  uk: Змінено у двох місцях
+conflict.banner:
+  en: "\"%{title}\" was changed here and in the provider."
+  uk: "«%{title}» змінено тут і в обліковому записі."
+conflict.open:
+  en: Choose a version
+  uk: Вибрати версію
+conflict.title:
+  en: Which version do you want to keep?
+  uk: Яку версію залишити?
+conflict.mine:
+  en: Your version (not sent)
+  uk: Ваша версія (не надіслана)
+conflict.mine_delete:
+  en: You deleted this event
+  uk: Ви видалили цю подію
+conflict.theirs:
+  en: The provider's version
+  uk: Версія в обліковому записі
+conflict.deleted:
+  en: Deleted
+  uk: Видалено
+conflict.keep_mine:
+  en: Keep mine
+  uk: Залишити мою
+conflict.keep_theirs:
+  en: Keep theirs
+  uk: Залишити їхню
+conflict.later:
+  en: Later
+  uk: Пізніше
+change.failed:
+  en: "\"%{title}\" was not saved: %{error}"
+  uk: "«%{title}» не збережено: %{error}"
+change.dismiss:
+  en: Dismiss
+  uk: Прибрати
+prompt.scope_question:
+  en: This is a recurring event. Which events do you want to change?
+  uk: Це подія, що повторюється. Які події змінити?
+prompt.scope_delete_question:
+  en: This is a recurring event. Which events do you want to delete?
+  uk: Це подія, що повторюється. Які події видалити?
+prompt.scope.this:
+  en: This event
+  uk: Лише цю подію
+prompt.scope.following:
+  en: This and following events
+  uk: Цю й наступні події
+prompt.scope.series:
+  en: All events in the series
+  uk: Усі події серії
+prompt.delete_question:
+  en: "Delete \"%{title}\"?"
+  uk: "Видалити «%{title}»?"
+prompt.series_warning:
+  en: Some later events of this series were changed one by one. Those changes will be lost.
+  uk: Деякі наступні події цієї серії змінено окремо. Ці зміни буде втрачено.
+prompt.continue:
+  en: Continue
+  uk: Продовжити
+
 # ------------------------------------------- Ukrainian texts for gpui-component (extend!)
 
 gpui_component:
