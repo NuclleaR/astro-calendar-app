@@ -1,8 +1,9 @@
 name: CI
 
+# No automatic builds until the owner approves a stable version for release (2026-12-01,
+# plan.md Deviations). The workflow runs only when started by hand from the Actions tab.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always

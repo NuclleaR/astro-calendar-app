@@ -261,6 +261,8 @@ documentation does not state; such items get an early verification task.
   - Ubuntu runs the full test suite (with `mesa-vulkan-drivers` for rendering tests).
   - macOS and Windows build all crates and run the `astro-core` and `astro-daemon` tests.
     Paused by the owner on 2026-12-01; the workflow has the Linux job only.
+  - Since 2026-12-01 the workflow runs only when started by hand, until the owner approves a
+    stable version for release.
   - Each run uploads build artifacts. Code signing is decided before the first release.
 
 ## R15. Data locations

@@ -36,7 +36,7 @@ own.
 - [x] T005 [P] Create `.gitignore` with `/target`
 - [ ] T006 [P] Create `.github/workflows/ci.yml` (research R14):
   - ubuntu-latest installs the GPUI build packages and `mesa-vulkan-drivers`, then runs `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace`.
-  - macos-latest and windows-latest run `cargo build --workspace --release` and `cargo test -p astro-core -p astro-daemon`. Paused by the owner on 2026-12-01: the workflow has the Linux job only (plan.md Deviations).
+  - macos-latest and windows-latest run `cargo build --workspace --release` and `cargo test -p astro-core -p astro-daemon`. Paused by the owner on 2026-12-01: the workflow has the Linux job only, and it runs only when started by hand until the owner approves a release (plan.md Deviations).
   - All jobs read `ASTRO_MS_CLIENT_ID`, `ASTRO_GOOGLE_CLIENT_ID` and `ASTRO_GOOGLE_CLIENT_SECRET` from repository secrets and upload the release binaries as artifacts.
 - [ ] T007 Build the workspace on the reference environment (Arch Linux + KDE Plasma 6), confirm the package list, and update `specs/001-ms-google-calendar/quickstart.md` §1 with it
 

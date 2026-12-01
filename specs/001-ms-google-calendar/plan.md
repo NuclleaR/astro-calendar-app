@@ -183,7 +183,7 @@ crates/
     │   └── views/            # mod, toolbar, time_grid, month, agenda, calendars, accounts,
     │                         # event_dialog, event_details, prompts, settings, conflicts
     └── tests/
-.github/workflows/ci.yml      # Linux: fmt, clippy, tests, release build (macOS + Windows paused)
+.github/workflows/ci.yml      # Linux: fmt, clippy, tests, release build; manual runs only for now
 ```
 
 **Structure Decision**: a Cargo workspace with three crates (owner's choice, research R2). The
@@ -257,6 +257,10 @@ Changes made during implementation, recorded when they were made.
   HTTP user agent.
 - **2026-12-01, macOS and Windows builds paused** (owner decision): CI builds and tests Linux
   only. FR-035, SC-008 and task T091 wait until the owner resumes these builds.
+- **2026-12-01, no GitHub builds before a release** (owner decision, later the same day): the
+  workflow no longer runs on push or pull request, only when started by hand
+  (`workflow_dispatch`). Automatic builds return when the owner approves a stable version for
+  release. Until then `just check` on the reference environment is the gate.
 - **2026-11-30, UI details chosen during T040 … T045** (for the owner to confirm): the time grid
   opens scrolled to one hour before the current time; the agenda first loads one month before
   and two months after the selected month and loads another month when scrolled within 300 px
