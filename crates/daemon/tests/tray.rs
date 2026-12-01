@@ -225,18 +225,36 @@ fn the_item_registers_and_menu_clicks_reach_the_actions() {
     );
     assert_eq!(
         item_property(&conn, &service, "ItemIsMenu").0.as_i64(),
-        Some(1),
-        "a click opens the menu"
+        Some(0),
+        "the right button opens the menu, a click opens the calendar"
     );
     assert_eq!(
-        item_property(&conn, &service, "Id").0.as_str(),
-        Some("astro-calendar")
+        item_property(&conn, &service, "Title").0.as_str(),
+        Some("Astro Calendar")
     );
+    let tooltip = item_property(&conn, &service, "ToolTip");
+    let tooltip_title = tooltip.0.as_iter().unwrap().nth(2).unwrap();
+    assert_eq!(tooltip_title.as_str(), Some("Astro Calendar"));
 
     click(&conn, &service, 1);
     assert_eq!(actions.recv_timeout(TIMEOUT), Ok(TrayAction::OpenCalendar));
     click(&conn, &service, 2);
     assert_eq!(actions.recv_timeout(TIMEOUT), Ok(TrayAction::Quit));
+}
+
+/// A left click on the icon opens the calendar (owner, 2026-12-01).
+#[test]
+fn a_click_on_the_icon_opens_the_calendar() {
+    let Some(bus) = PrivateBus::start() else {
+        return;
+    };
+    let watcher = FakeWatcher::start(&bus.address);
+    let (_tray, actions) = start_tray(&bus.address, menu_labels(Language::En));
+    let service = watcher.wait_for_item(TIMEOUT);
+    let conn = Connection::new_address(&bus.address).unwrap();
+    let item = conn.with_proxy(&service, "/StatusNotifierItem", TIMEOUT);
+    let () = item.method_call(ITEM, "Activate", (0i32, 0i32)).unwrap();
+    assert_eq!(actions.recv_timeout(TIMEOUT), Ok(TrayAction::OpenCalendar));
 }
 
 #[test]

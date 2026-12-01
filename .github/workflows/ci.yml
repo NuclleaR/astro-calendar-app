@@ -36,30 +36,4 @@ jobs:
             target/release/astro-calendar
             target/release/astro-daemon
 
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable && rustup default stable
-      - run: cargo test -p astro-core -p astro-daemon
-      - run: cargo build --workspace --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: astro-calendar-macos
-          path: |
-            target/release/astro-calendar
-            target/release/astro-daemon
-
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable; rustup default stable
-      - run: cargo test -p astro-core -p astro-daemon
-      - run: cargo build --workspace --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: astro-calendar-windows-x86_64
-          path: |
-            target/release/astro-calendar.exe
-            target/release/astro-daemon.exe
+  # macOS and Windows builds are paused by the owner (2026-12-01, plan.md Deviations).

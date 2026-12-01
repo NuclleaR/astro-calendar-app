@@ -1,6 +1,6 @@
 [package]
 name = "astro-daemon"
-description = "Background sync and reminder daemon for astro-calendar"
+description = "Background sync and reminder daemon for Astro Calendar"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

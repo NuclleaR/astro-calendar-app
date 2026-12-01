@@ -1,6 +1,6 @@
 [package]
 name = "astro-core"
-description = "Shared model, store and IPC for astro-calendar (no network, no UI)"
+description = "Shared model, store and IPC for Astro Calendar (no network, no UI)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use astro_core::APP_NAME;
 use astro_core::model::Language;
 use dbus::Message;
 use dbus::arg::{PropMap, RefArg, Variant};
@@ -31,6 +32,7 @@ const MENU_PATH: &str = "/MenuBar";
 const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+/// The item id (an identifier; users see `APP_NAME`).
 const APP_ID: &str = "astro-calendar";
 /// A name from the freedesktop icon naming spec, so every icon theme has it.
 const ICON: &str = "x-office-calendar";
@@ -250,7 +252,7 @@ fn item_properties() -> PropMap {
     let mut props = PropMap::new();
     props.insert("Category".into(), variant("ApplicationStatus".to_owned()));
     props.insert("Id".into(), variant(APP_ID.to_owned()));
-    props.insert("Title".into(), variant(APP_ID.to_owned()));
+    props.insert("Title".into(), variant(APP_NAME.to_owned()));
     props.insert("Status".into(), variant("Active".to_owned()));
     props.insert("WindowId".into(), variant(0i32));
     props.insert("IconName".into(), variant(ICON.to_owned()));
@@ -265,12 +267,12 @@ fn item_properties() -> PropMap {
         variant((
             String::new(),
             no_pixmaps(),
-            APP_ID.to_owned(),
+            APP_NAME.to_owned(),
             String::new(),
         )),
     );
-    // A click on the icon opens the menu.
-    props.insert("ItemIsMenu".into(), variant(true));
+    // A click on the icon opens the calendar (`Activate`); the right button opens the menu.
+    props.insert("ItemIsMenu".into(), variant(false));
     props.insert("Menu".into(), variant(Path::from(MENU_PATH)));
     props
 }
@@ -376,12 +378,15 @@ fn handle_call(
             msg.method_return().append1(introspection(&path))
         }
         (ITEM_PATH, PROPERTIES, _) => property_reply(msg, item_properties()),
-        // With `ItemIsMenu`, the tray opens the menu; these need no action.
-        (
-            ITEM_PATH,
-            ITEM_INTERFACE,
-            "Activate" | "SecondaryActivate" | "ContextMenu" | "Scroll",
-        ) => msg.method_return(),
+        // A click on the icon does what "Open calendar" does (owner, 2026-12-01).
+        (ITEM_PATH, ITEM_INTERFACE, "Activate") => {
+            on_action(TrayAction::OpenCalendar);
+            msg.method_return()
+        }
+        // The tray shows the `Menu` itself on a right click; the rest needs no action.
+        (ITEM_PATH, ITEM_INTERFACE, "SecondaryActivate" | "ContextMenu" | "Scroll") => {
+            msg.method_return()
+        }
         (MENU_PATH, PROPERTIES, _) => property_reply(msg, menu_properties()),
         (MENU_PATH, MENU_INTERFACE, "GetLayout") => {
             let Ok((parent, depth)) = msg.read2::<i32, i32>() else {

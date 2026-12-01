@@ -1,4 +1,4 @@
-//! The astro-calendar background daemon: the only process that talks to the network
+//! The Astro Calendar background daemon: the only process that talks to the network
 //! (plan.md, research R2).
 
 pub mod accounts;

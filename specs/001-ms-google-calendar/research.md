@@ -260,6 +260,7 @@ documentation does not state; such items get an early verification task.
 - **CI**: GitHub Actions in `github.com/NuclleaR/astro-calendar-app`.
   - Ubuntu runs the full test suite (with `mesa-vulkan-drivers` for rendering tests).
   - macOS and Windows build all crates and run the `astro-core` and `astro-daemon` tests.
+    Paused by the owner on 2026-12-01; the workflow has the Linux job only.
   - Each run uploads build artifacts. Code signing is decided before the first release.
 
 ## R15. Data locations
@@ -284,7 +285,8 @@ documentation does not state; such items get an early verification task.
   - Linux: own code on the `dbus` crate (already in the tree through notify-rust's libdbus
     backend). The daemon exports `org.kde.StatusNotifierItem` and `com.canonical.dbusmenu`
     on the session bus and registers with `org.kde.StatusNotifierWatcher`, which Plasma
-    provides. The menu has "Open calendar" and "Quit". If no watcher is present (a desktop
+    provides. The menu has "Open calendar" and "Quit"; it opens with the right mouse button, and
+    a left click on the icon (`Activate`) does what "Open calendar" does. If no watcher is present (a desktop
     without a tray), the daemon behaves as on macOS and Windows: it stops when the last app
     disconnects, so it never runs without a visible tray icon or window.
   - "Open calendar": if an app is connected, the daemon sends it `ShowWindow`; otherwise it

@@ -278,7 +278,8 @@ in Outlook during the offline period.
   closed. It MUST run exactly as long as its tray icon is shown.
 - **FR-044**: The tray menu MUST offer "Open calendar" (opens the main window, or brings it to
   the front) and "Quit" (stops the background process, removes the tray icon and closes the
-  main window). Closing the main window MUST end the window's process. In V1, macOS and Windows
+  main window). A left click on the tray icon MUST do what "Open calendar" does; the right
+  mouse button opens the menu. Closing the main window MUST end the window's process. In V1, macOS and Windows
   have no tray: there the background process MUST stop when the main window closes. The same
   applies to a Linux desktop without a system tray: the background process never runs without
   a visible tray icon or window.
@@ -325,7 +326,7 @@ in Outlook during the offline period.
   KDE Plasma. Linux is the primary platform: every acceptance scenario MUST pass there.
 - **FR-035**: Each V1 release MUST also provide builds for macOS and Windows. In V1 these builds
   MUST start and show the calendars of connected accounts. Full acceptance testing on macOS and
-  Windows comes in a later release.
+  Windows comes in a later release. The owner paused these builds on 2026-12-01.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -367,7 +368,7 @@ in Outlook during the offline period.
 - **SC-009**: After the main window closes, no window process remains; only the background
   process with its tray icon runs (Linux), or nothing runs (macOS, Windows).
 - **SC-008**: Each V1 release has builds for Linux, macOS and Windows. On macOS and Windows the
-  build starts, connects an account and shows its calendars.
+  build starts, connects an account and shows its calendars. (Paused with FR-035.)
 
 ## Assumptions
 

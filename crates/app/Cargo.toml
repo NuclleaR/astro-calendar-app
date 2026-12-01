@@ -1,6 +1,6 @@
 [package]
 name = "astro-calendar"
-description = "astro-calendar desktop app (GPUI)"
+description = "Astro Calendar desktop app (GPUI)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

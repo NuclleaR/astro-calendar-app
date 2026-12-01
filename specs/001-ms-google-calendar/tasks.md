@@ -36,7 +36,7 @@ own.
 - [x] T005 [P] Create `.gitignore` with `/target`
 - [ ] T006 [P] Create `.github/workflows/ci.yml` (research R14):
   - ubuntu-latest installs the GPUI build packages and `mesa-vulkan-drivers`, then runs `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace`.
-  - macos-latest and windows-latest run `cargo build --workspace --release` and `cargo test -p astro-core -p astro-daemon`.
+  - macos-latest and windows-latest run `cargo build --workspace --release` and `cargo test -p astro-core -p astro-daemon`. Paused by the owner on 2026-12-01: the workflow has the Linux job only (plan.md Deviations).
   - All jobs read `ASTRO_MS_CLIENT_ID`, `ASTRO_GOOGLE_CLIENT_ID` and `ASTRO_GOOGLE_CLIENT_SECRET` from repository secrets and upload the release binaries as artifacts.
 - [ ] T007 Build the workspace on the reference environment (Arch Linux + KDE Plasma 6), confirm the package list, and update `specs/001-ms-google-calendar/quickstart.md` §1 with it
 
@@ -422,7 +422,7 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 - [ ] T089 [P] Write `README.md` at the repository root: what the app is, supported systems, build and test commands, and a link to `specs/001-ms-google-calendar/quickstart.md` for provider registration
 - [ ] T090 Measure the daemon's resident memory after the first full sync on the reference environment (research R16). Report the number to the owner, and record the agreed budget in `specs/001-ms-google-calendar/plan.md` Constraints and spec SC-006.
-- [ ] T091 [P] Download the macOS and Windows CI artifacts and check that each starts, connects an account and shows its calendars (FR-035, SC-008, quickstart.md row 19). Record any gaps in `specs/001-ms-google-calendar/research.md`.
+- [ ] T091 [P] Download the macOS and Windows CI artifacts and check that each starts, connects an account and shows its calendars (FR-035, SC-008, quickstart.md row 19). Record any gaps in `specs/001-ms-google-calendar/research.md`. Waits: the owner paused the macOS and Windows builds on 2026-12-01.
 - [ ] T092 Run every scenario in `specs/001-ms-google-calendar/quickstart.md` §5 on the reference environment and fix what fails
 - [ ] T093 Update `specs/001-ms-google-calendar/plan.md` and `specs/001-ms-google-calendar/research.md` with every deviation found during implementation
 

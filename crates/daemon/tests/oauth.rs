@@ -107,6 +107,10 @@ fn loopback_listener_returns_the_code_and_ignores_other_paths() {
     let (favicon, done) = browser.join().unwrap();
     assert!(favicon.starts_with("HTTP/1.1 404"));
     assert!(done.starts_with("HTTP/1.1 200"));
+    assert!(
+        done.contains(astro_core::APP_NAME),
+        "the page names the app"
+    );
 }
 
 #[test]

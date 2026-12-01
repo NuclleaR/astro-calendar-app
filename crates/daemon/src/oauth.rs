@@ -221,10 +221,10 @@ pub struct LoopbackListener {
     listener: TcpListener,
 }
 
-const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>astro-calendar</title>\
+const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Astro Calendar</title>\
     <p>Sign-in finished. You can close this window.</p>";
-const FAILED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>astro-calendar</title>\
-    <p>Sign-in failed. Return to astro-calendar for details.</p>";
+const FAILED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Astro Calendar</title>\
+    <p>Sign-in failed. Return to Astro Calendar for details.</p>";
 
 impl LoopbackListener {
     pub fn bind() -> io::Result<LoopbackListener> {

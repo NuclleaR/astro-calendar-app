@@ -52,7 +52,8 @@ fake provider for the sync engine, and gpui-kit `test-support` for views. Manual
 checks are in [quickstart.md](quickstart.md).
 
 **Target Platform**: Linux (primary): Arch Linux + KDE Plasma 6, Wayland or X11, Vulkan 1.3. Builds
-for macOS 12+ and Windows 10 1903+ (DirectX 11) from GitHub Actions.
+for macOS 12+ and Windows 10 1903+ (DirectX 11) from GitHub Actions; paused by the owner on
+2026-12-01 (Deviations).
 
 **Project Type**: desktop application (GUI process + background daemon)
 
@@ -182,7 +183,7 @@ crates/
     │   └── views/            # mod, toolbar, time_grid, month, agenda, calendars, accounts,
     │                         # event_dialog, event_details, prompts, settings, conflicts
     └── tests/
-.github/workflows/ci.yml      # Linux full tests; macOS + Windows build and core/daemon tests
+.github/workflows/ci.yml      # Linux: fmt, clippy, tests, release build (macOS + Windows paused)
 ```
 
 **Structure Decision**: a Cargo workspace with three crates (owner's choice, research R2). The
@@ -233,8 +234,10 @@ Changes made during implementation, recorded when they were made.
   Windows the daemon exits when the last app disconnects. New IPC notices `ShowWindow` and
   `Quit` (contracts/ipc.md). New tasks T101 … T106.
 - **2026-12-01, tray details chosen during T104 … T106** (for the owner to confirm):
-  - The icon is the theme icon `x-office-calendar` (freedesktop icon naming), the tooltip says
-    `astro-calendar`, and a click on the icon opens the menu (`ItemIsMenu`).
+  - The icon is the theme icon `x-office-calendar` (freedesktop icon naming).
+  - Owner correction the same day: a left click on the icon opens the calendar like "Open
+    calendar" (`Activate`, `ItemIsMenu` false); the right button opens the menu. The tooltip says
+    "Astro Calendar".
   - The menu texts follow the language setting, else the system language, and change on
     `SettingsChanged`. `Language::from_locale` moved to `astro-core`; the daemon uses the
     approved `sys-locale` for the system language.
@@ -247,6 +250,13 @@ Changes made during implementation, recorded when they were made.
     hook) on every system, because GPUI keeps a windowless app alive on macOS.
   - The window tests call `allow_parking`, because the link thread wakes the UI task through a
     real socket.
+- **2026-12-01, the app's name** (owner correction): users see "Astro Calendar" (the name in the
+  constitution) in the window title, the tray tooltip, the sign-in pages and messages; it is
+  `astro_core::APP_NAME`. `astro-calendar` stays only as an identifier: crate and binary names,
+  the Wayland app id, the tray item id, the data directory, the secret store service and the
+  HTTP user agent.
+- **2026-12-01, macOS and Windows builds paused** (owner decision): CI builds and tests Linux
+  only. FR-035, SC-008 and task T091 wait until the owner resumes these builds.
 - **2026-11-30, UI details chosen during T040 … T045** (for the owner to confirm): the time grid
   opens scrolled to one hour before the current time; the agenda first loads one month before
   and two months after the selected month and loads another month when scrolled within 300 px

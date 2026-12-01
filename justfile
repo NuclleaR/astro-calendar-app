@@ -1,4 +1,4 @@
-# astro-calendar tasks. The OAuth client IDs come from .env (see .env.example).
+# Astro Calendar tasks. The OAuth client IDs come from .env (see .env.example).
 
 # List the recipes.
 default:

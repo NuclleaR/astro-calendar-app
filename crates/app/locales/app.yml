@@ -94,8 +94,8 @@ accounts.error.cancelled:
   en: Sign-in was cancelled.
   uk: Вхід скасовано.
 accounts.error.consent_required:
-  en: An administrator of your organisation must approve astro-calendar before this account can connect.
-  uk: Адміністратор вашої організації має схвалити astro-calendar, перш ніж цей обліковий запис зможе підключитися.
+  en: An administrator of your organisation must approve Astro Calendar before this account can connect.
+  uk: Адміністратор вашої організації має схвалити Astro Calendar, перш ніж цей обліковий запис зможе підключитися.
 accounts.error.missing_scopes:
   en: The calendar permission was not granted. Connect again and allow calendar access.
   uk: Доступ до календаря не надано. Підключіться знову й дозвольте доступ до календаря.

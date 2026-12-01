@@ -1,4 +1,4 @@
-//! astro-calendar app library: everything the binary uses, split out so tests can reach it.
+//! Astro Calendar app library: everything the binary uses, split out so tests can reach it.
 
 rust_i18n::i18n!("locales", fallback = "en");
 

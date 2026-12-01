@@ -93,11 +93,11 @@ Run them on Linux. Each one maps to the spec.
 | 16 | Offline edit + edit of the same event in Outlook | US6 4–5, FR-033 | Both versions shown; nothing overwritten until a choice |
 | 17 | Offline, open a month 6 months ahead | FR-030 | "Not available offline"; online it loads |
 | 18 | Create a recurring event offline | FR-038 | Only the first occurrence, marked pending; all occurrences after sync |
-| 19 | Download the macOS and Windows CI artifacts; start them | FR-035, SC-008 | The app starts, connects an account and shows its calendars |
+| 19 | Download the macOS and Windows CI artifacts; start them (paused: no such builds since 2026-12-01) | FR-035, SC-008 | The app starts, connects an account and shows its calendars |
 | 20 | Measure the daemon's resident memory after the first sync | R16 | Number reported to the owner, who sets the budget |
 | 21 | Switch Plasma between light and dark while the window is open; restart the app | FR-043 | The app follows at once and starts in the current system appearance |
 | 22 | Scroll the agenda far forward and back; press Previous, Next, Today | FR-039 | More days load at both ends; only days with events; Previous/Next jump a month |
 | 23 | Change language, 12/24-hour time and first day of the week; switch views; restart | FR-040 … FR-042 | Texts, times and week start change at once; the app reopens in the last view |
 | 24 | Open the app, close its window, check `ps` and the Plasma tray | FR-044, SC-009 | No `astro-calendar` process; `astro-daemon` runs and its tray icon shows |
-| 25 | Tray → "Open calendar" twice; then tray → "Quit" | FR-044 | One window opens and comes to the front; "Quit" removes the icon, closes the window, and no `astro-` process is left |
+| 25 | Left-click the tray icon twice; right-click it and choose "Open calendar"; then "Quit" | FR-044 | The left click and "Open calendar" open one window and bring it to the front; the right click shows the menu; "Quit" removes the icon, closes the window, and no `astro-` process is left |
 | 26 | On macOS or Windows: open and close the app | FR-044 | No `astro-` process is left after the window closes |

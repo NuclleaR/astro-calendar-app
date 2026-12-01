@@ -1,4 +1,4 @@
-//! astro-calendar: the GPUI desktop app (plan.md).
+//! Astro Calendar: the GPUI desktop app (plan.md).
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -10,6 +10,7 @@ use astro_core::paths;
 use astro_core::store::Store;
 use gpui_kit::{App, AppContext, TitlebarOptions, WindowOptions};
 
+/// The Wayland/X11 application id; it names the `.desktop` file, not the app.
 const APP_ID: &str = "astro-calendar";
 
 type BoxError = Box<dyn std::error::Error>;
@@ -41,7 +42,7 @@ fn run() -> Result<(), BoxError> {
         quit_with_last_window(cx, |cx| cx.quit());
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some(APP_ID.into()),
+                title: Some(astro_core::APP_NAME.into()),
                 ..Default::default()
             }),
             app_id: Some(APP_ID.to_owned()),
