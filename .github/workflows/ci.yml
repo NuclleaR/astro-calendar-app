@@ -15,17 +15,19 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    # Rust and the system packages come prebuilt in this image (.github/ci/Dockerfile,
+    # built by ci-image.yml).
+    container:
+      image: ghcr.io/nucllear/astro-calendar-app/ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install system packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential clang lld cmake pkg-config \
-            libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libxcb1-dev libvulkan-dev mesa-vulkan-drivers \
-            libdbus-1-dev libzstd-dev
-      - run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
