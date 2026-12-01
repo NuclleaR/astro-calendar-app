@@ -5,6 +5,7 @@ mod accounts;
 mod agenda;
 mod calendars;
 mod clock;
+mod conflicts;
 mod event_details;
 mod event_dialog;
 mod month;
@@ -19,14 +20,15 @@ use std::collections::HashMap;
 
 use astro_core::ipc::{AccountErrorReason, Command, Notice};
 use astro_core::model::{
-    Account, Calendar, Event, Language, Provider, SyncState, TimeFormat, ViewKind, cache_window,
+    Account, Calendar, ChangeState, Event, Language, PendingChange, Provider, SyncState,
+    TimeFormat, ViewKind, cache_window,
 };
 use astro_core::store::{DEFAULT_WEEK_START, Store};
 use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement, QuitMode, Render, Rgba,
-    Styled, Subscription, Window, div, rgb,
+    AnyElement, App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement,
+    QuitMode, Render, Rgba, Styled, Subscription, TestSupportExt, Window, div, rgb,
 };
 use jiff::civil::{Date, Weekday};
 
@@ -93,6 +95,9 @@ pub struct CalendarApp {
     panel: Option<event_dialog::EventPanel>,
     /// A question before a change (FR-016, FR-017, FR-037).
     prompt: Option<prompts::Prompt>,
+    /// Changes in conflict and changes the provider refused (FR-033).
+    conflicts: Vec<PendingChange>,
+    failed: Vec<PendingChange>,
     /// Keeps the theme in step with the system appearance (FR-043).
     _appearance: Subscription,
 }
@@ -154,6 +159,8 @@ impl CalendarApp {
             confirm_disconnect: None,
             panel: None,
             prompt: None,
+            conflicts: Vec::new(),
+            failed: Vec::new(),
             _appearance: appearance,
         };
         app.reload();
@@ -254,6 +261,14 @@ impl CalendarApp {
             }
             (Err(e), _) | (_, Err(e)) => eprintln!("astro-calendar: cannot read the store: {e}"),
         }
+        self.conflicts = self
+            .store
+            .changes_in_state(ChangeState::Conflict)
+            .unwrap_or_default();
+        self.failed = self
+            .store
+            .changes_in_state(ChangeState::Failed)
+            .unwrap_or_default();
         let tz = self.clock.tz().clone();
         if self.view == ViewKind::Agenda {
             self.agenda.reload(&self.store, &tz);
@@ -380,13 +395,15 @@ impl CalendarApp {
             let period = self.period();
             (period.start, period.end)
         };
-        let key = match self.range_state(start, end)? {
-            RangeState::Loading => "agenda.loading",
-            RangeState::Unavailable => "agenda.not_available_offline",
+        let (key, id) = match self.range_state(start, end)? {
+            RangeState::Loading => ("agenda.loading", "range-loading"),
+            RangeState::Unavailable => ("agenda.not_available_offline", "range-unavailable"),
         };
         let theme = cx.theme();
         Some(
             div()
+                .id(id)
+                .test_support()
                 .px_3()
                 .py_1()
                 .text_sm()
@@ -445,6 +462,7 @@ impl Render for CalendarApp {
                     .h_full()
                     .min_w_0()
                     .child(self.render_toolbar(cx))
+                    .children(self.render_changes(cx))
                     .children(self.render_banner(cx))
                     .child(div().flex_1().min_h_0().child(body)),
             )

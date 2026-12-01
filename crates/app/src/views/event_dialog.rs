@@ -52,6 +52,8 @@ const REPEATS: [(Option<Repeat>, &str, &str); 5] = [
 pub(super) enum EventPanel {
     Details(i64),
     Editor(Box<EventEditor>),
+    /// The conflict of this pending change (FR-033).
+    Conflict(i64),
 }
 
 /// The fields of the event form.
@@ -458,6 +460,7 @@ impl CalendarApp {
         let panel = match self.panel.as_ref()? {
             EventPanel::Details(id) => self.render_details(*id, window, cx),
             EventPanel::Editor(_) => self.render_editor(cx),
+            EventPanel::Conflict(id) => self.render_conflict(*id, window, cx),
         };
         let prompt = self.render_prompt(cx);
         Some(

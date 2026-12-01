@@ -143,15 +143,31 @@ impl Provider for FakeProvider {
             return result;
         }
         let n = self.writes.lock().unwrap().len();
-        Ok(match write {
+        let result = match write {
             Write::Create { draft } => Some(from_draft(&format!("new-{n}"), draft, "v1")),
             Write::Update { target, draft, .. } => target
                 .event
                 .remote_id
                 .as_deref()
                 .map(|id| from_draft(id, draft, &format!("v{n}"))),
-            Write::Delete { .. } | Write::Respond { .. } => None,
-        })
+            Write::Delete { target, .. } => {
+                if let Some(id) = &target.event.remote_id {
+                    self.events.lock().unwrap().remove(id);
+                }
+                None
+            }
+            Write::Respond { .. } => None,
+        };
+        // The provider now has this version, as `get_event` will report.
+        if let Some(remote) = &result
+            && let Some(id) = &remote.event.remote_id
+        {
+            self.events
+                .lock()
+                .unwrap()
+                .insert(id.clone(), remote.clone());
+        }
+        Ok(result)
     }
 }
 

@@ -391,10 +391,10 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ### Tests for User Story 6 ⚠️ write first, make them fail
 
-- [ ] T083 [P] [US6] Write failing persistence tests in `crates/core/tests/offline_queue.rs`:
+- [x] T083 [P] [US6] Write failing persistence tests in `crates/core/tests/offline_queue.rs`:
   - Queued PendingChange rows survive closing and reopening the database (FR-031).
   - A recurring create stores only the first occurrence, with data-model.md `Event.sync_state` = `pending` (FR-038; data-model.md PendingChange, recurring create rule).
-- [ ] T084 [P] [US6] Write failing conflict tests in `crates/daemon/tests/conflicts.rs` with the fake provider (FR-033):
+- [x] T084 [P] [US6] Write failing conflict tests in `crates/daemon/tests/conflicts.rs` with the fake provider (FR-033):
   - The same etag means the change is sent.
   - A different etag with equal user-visible fields also means the change is sent.
   - Different fields set `PendingChange.state` = `conflict` and create a Conflict row with data-model.md `Conflict.remote_snapshot` and `Conflict.remote_etag`.
@@ -403,16 +403,16 @@ reminder notification with the window closed; suspend over a reminder (quickstar
   - `ResolveConflict { keep: mine }` re-bases `PendingChange.base_etag` and re-queues the change.
   - `keep: theirs` deletes the change and applies the remote version.
   - Nothing is overwritten before the user chooses.
-- [ ] T085 [P] [US6] Write failing view tests in `crates/app/tests/offline_views.rs`:
+- [x] T085 [P] [US6] Write failing view tests in `crates/app/tests/offline_views.rs`:
   - Events with data-model.md `Event.sync_state` = `pending` carry a "not sent" mark (FR-032).
   - The conflict dialog shows both versions and sends `ResolveConflict`.
   - Opening a period outside the window while offline shows "not available offline" after `RangeUnavailable` (FR-030).
 
 ### Implementation for User Story 6
 
-- [ ] T086 [US6] Implement the FR-038 first-occurrence rule in `crates/core/src/store/pending.rs` until T083 passes
-- [ ] T087 [US6] Implement conflict detection and resolution in `crates/daemon/src/conflicts.rs`, called from the push path of `crates/daemon/src/sync.rs`, plus the `ResolveConflict` command, until T084 passes
-- [ ] T088 [US6] Implement the pending mark, the conflict dialog in `crates/app/src/views/conflicts.rs`, and the "not available offline" state in `crates/app/src/views/mod.rs`, until T085 passes
+- [x] T086 [US6] Implement the FR-038 first-occurrence rule in `crates/core/src/store/pending.rs` until T083 passes
+- [x] T087 [US6] Implement conflict detection and resolution in `crates/daemon/src/conflicts.rs`, called from the push path of `crates/daemon/src/sync.rs`, plus the `ResolveConflict` command, until T084 passes
+- [x] T088 [US6] Implement the pending mark, the conflict dialog in `crates/app/src/views/conflicts.rs`, and the "not available offline" state in `crates/app/src/views/mod.rs`, until T085 passes
 
 **Checkpoint**: All user stories work.
 

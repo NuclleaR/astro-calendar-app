@@ -164,13 +164,29 @@ impl CalendarApp {
                 h_flex()
                     .gap_1()
                     .child(div().size(px(8.)).flex_none().rounded_full().bg(color))
-                    .child(div().truncate().child(label)),
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .children(Self::sync_mark(
+                                event,
+                                &format!("event-{}-week-{week}", event.id),
+                            ))
+                            .child(div().truncate().child(label)),
+                    ),
             )
         } else {
             base.rounded_sm()
                 .bg(color)
                 .text_color(gpui_kit::white())
-                .child(div().truncate().child(title))
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .children(Self::sync_mark(
+                            event,
+                            &format!("event-{}-week-{week}", event.id),
+                        ))
+                        .child(div().truncate().child(title)),
+                )
         }
     }
 }

@@ -200,7 +200,15 @@ impl CalendarApp {
             .text_xs()
             .aria_label(title.clone())
             .test_support()
-            .child(div().truncate().child(title))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .children(Self::sync_mark(
+                        event,
+                        &format!("event-{}-all-day", event.id),
+                    ))
+                    .child(div().truncate().child(title)),
+            )
     }
 
     fn timed_block(&self, block: &TimedBlock, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -236,7 +244,12 @@ impl CalendarApp {
             .text_xs()
             .aria_label(title.clone())
             .test_support()
-            .child(div().truncate().child(title))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .children(Self::sync_mark(event, &format!("event-{}-grid", event.id)))
+                    .child(div().truncate().child(title)),
+            )
             .child(
                 div()
                     .opacity(0.85)

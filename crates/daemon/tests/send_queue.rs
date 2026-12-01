@@ -11,7 +11,7 @@ use astro_core::model::{
     Provider as ProviderKind,
 };
 use astro_core::store::Store;
-use astro_daemon::provider::{ProviderError, Write};
+use astro_daemon::provider::{ProviderError, RemoteEvent, Write};
 use astro_daemon::sync::Engine;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -47,6 +47,14 @@ fn setup() -> Setup {
     synced.etag = Some("v0".to_owned());
     let event = store.upsert_event(calendar, &synced).unwrap();
     let fake = Arc::new(FakeProvider::with_calendars(vec![cal("work")]));
+    // The provider's own copy, which the conflict check looks at (FR-033).
+    fake.set_event(
+        "r1",
+        Some(RemoteEvent {
+            event: synced.clone(),
+            attendees: Vec::new(),
+        }),
+    );
     let notices = Notices::default();
     let now = Arc::new(Mutex::new(
         "2026-12-15T10:00:00Z".parse::<Timestamp>().unwrap(),

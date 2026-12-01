@@ -30,6 +30,37 @@ pub fn unique_dir() -> PathBuf {
     dir
 }
 
+/// A daemon that answers `Hello`, records every later command, and answers a command with
+/// what `reply` returns.
+pub fn fake_daemon_replying(
+    reply: impl Fn(&Command) -> Option<Notice> + Send + 'static,
+) -> (SocketName, Commands) {
+    let socket = SocketName::File(unique_dir().join("d.sock"));
+    let listener = listen(&socket).unwrap();
+    let commands: Commands = Arc::default();
+    let sink = Arc::clone(&commands);
+    std::thread::spawn(move || {
+        let mut conn = listener.accept().unwrap();
+        while let Ok(Some(line)) = conn.recv_line() {
+            match decode_command(&line) {
+                Some(Command::Hello { .. }) => conn
+                    .send(&Notice::Welcome {
+                        version: PROTOCOL_VERSION,
+                    })
+                    .unwrap(),
+                Some(command) => {
+                    if let Some(notice) = reply(&command) {
+                        conn.send(&notice).unwrap();
+                    }
+                    sink.lock().unwrap().push(command);
+                }
+                None => {}
+            }
+        }
+    });
+    (socket, commands)
+}
+
 /// A daemon that answers `Hello` and records every later command.
 pub fn fake_daemon() -> (SocketName, Commands) {
     let socket = if cfg!(windows) {

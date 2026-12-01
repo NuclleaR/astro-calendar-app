@@ -5,6 +5,7 @@ pub mod accounts;
 #[cfg(target_os = "linux")]
 pub mod autostart;
 pub mod config;
+pub mod conflicts;
 pub mod http;
 pub mod lifecycle;
 pub mod oauth;

@@ -376,6 +376,45 @@ settings.sync_interval:
 settings.minutes:
   en: "%{count} min"
   uk: "%{count} хв"
+event.conflict:
+  en: Changed in two places
+  uk: Змінено у двох місцях
+conflict.banner:
+  en: "\"%{title}\" was changed here and in the provider."
+  uk: "«%{title}» змінено тут і в обліковому записі."
+conflict.open:
+  en: Choose a version
+  uk: Вибрати версію
+conflict.title:
+  en: Which version do you want to keep?
+  uk: Яку версію залишити?
+conflict.mine:
+  en: Your version (not sent)
+  uk: Ваша версія (не надіслана)
+conflict.mine_delete:
+  en: You deleted this event
+  uk: Ви видалили цю подію
+conflict.theirs:
+  en: The provider's version
+  uk: Версія в обліковому записі
+conflict.deleted:
+  en: Deleted
+  uk: Видалено
+conflict.keep_mine:
+  en: Keep mine
+  uk: Залишити мою
+conflict.keep_theirs:
+  en: Keep theirs
+  uk: Залишити їхню
+conflict.later:
+  en: Later
+  uk: Пізніше
+change.failed:
+  en: "\"%{title}\" was not saved: %{error}"
+  uk: "«%{title}» не збережено: %{error}"
+change.dismiss:
+  en: Dismiss
+  uk: Прибрати
 prompt.scope_question:
   en: This is a recurring event. Which events do you want to change?
   uk: Це подія, що повторюється. Які події змінити?

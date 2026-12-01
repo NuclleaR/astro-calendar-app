@@ -231,7 +231,12 @@ impl CalendarApp {
                         .text_color(theme.muted_foreground)
                         .child(self.agenda_time(event, day)),
                 )
-                .child(div().truncate().child(title))
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .children(Self::sync_mark(event, &format!("event-{}-{day}", event.id)))
+                        .child(div().truncate().child(title)),
+                )
         });
         v_flex()
             .h(px(day_height(events.len())))

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 
-use astro_core::ipc::{Command, Notice, listen, socket_name};
+use astro_core::ipc::{Command, Keep, Notice, listen, socket_name};
 use astro_core::model::Provider as ProviderKind;
 use astro_core::paths;
 use astro_core::store::Store;
@@ -335,6 +335,30 @@ fn handle_command(command: Command, daemon: &Daemon) {
         }
         // FR-018: the app queued changes; send them now.
         Command::ChangesQueued => run_job(daemon, Job::Push),
+        // FR-033: the store change is local; "keep mine" is sent by the send job.
+        Command::ResolveConflict {
+            pending_change_id,
+            keep,
+        } => {
+            let resolved = Store::open(&daemon.db_path)
+                .map_err(|e| e.to_string())
+                .and_then(|store| {
+                    match keep {
+                        Keep::Mine => store.keep_mine(pending_change_id),
+                        Keep::Theirs => store.keep_theirs(pending_change_id),
+                    }
+                    .map_err(|e| e.to_string())
+                });
+            match resolved {
+                Ok(()) => {
+                    daemon.clients.broadcast(&Notice::DataChanged);
+                    run_job(daemon, Job::Push);
+                }
+                Err(e) => {
+                    eprintln!("astro-daemon: cannot resolve conflict {pending_change_id}: {e}")
+                }
+            }
+        }
         Command::FetchRange { start, end } => {
             let engine = Arc::clone(&daemon.engine);
             std::thread::spawn(move || engine.fetch_range(start, end));

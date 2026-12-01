@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use astro_core::ipc::Notice;
+use astro_core::ipc::{Keep, Notice};
 use astro_core::model::{
     Account, AccountStatus, Calendar, ChangeOp, ChangeState, PendingChange,
     Provider as ProviderKind,
@@ -16,6 +16,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
+use crate::conflicts::{self, Check};
 use crate::provider::{Provider, ProviderError, RemoteEvent, Target, Window, Write};
 
 /// Hands out access tokens for accounts (refreshing them when needed).
@@ -27,6 +28,22 @@ pub trait TokenSource: Send + Sync {
 pub type NoticeSink = Arc<dyn Fn(Notice) + Send + Sync>;
 /// The engine's clock (injected in tests).
 pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
+
+/// How sending one change ended.
+enum Outcome {
+    Sent(Result<Option<RemoteEvent>, ProviderError>),
+    Conflict(Option<RemoteEvent>),
+}
+
+/// The etag a write is based on (`If-Match`).
+fn set_etag(write: &mut Write, etag: Option<String>) {
+    match write {
+        Write::Update { target, .. }
+        | Write::Delete { target, .. }
+        | Write::Respond { target, .. } => target.etag = etag,
+        Write::Create { .. } => {}
+    }
+}
 
 /// Marks the account's own attendee entry: Graph does not flag it (FR-021).
 pub fn mark_self(mut remote: RemoteEvent, account_email: &str) -> RemoteEvent {
@@ -272,14 +289,56 @@ impl Engine {
             let Some(change) = store.pending_change(change.id).map_err(store_error)? else {
                 continue;
             };
-            let Some((calendar, write)) = self.prepare(store, &change)? else {
+            let Some((calendar, mut write)) = self.prepare(store, &change)? else {
+                continue;
+            };
+            let event = store.event(change.event_id).map_err(store_error)?;
+            let Some(event) = event else {
                 continue;
             };
             store
                 .set_change_state(change.id, ChangeState::Sending, None)
                 .map_err(store_error)?;
-            match provider.write(&token, &calendar, &write) {
-                Ok(remote) => {
+            // FR-033: look at the provider's version first; a 412 means look again.
+            let mut outcome = None;
+            for attempt in 0..2 {
+                let checked = conflicts::check(
+                    provider.as_ref(),
+                    &token,
+                    &calendar,
+                    &change,
+                    &event,
+                    attempt == 0,
+                );
+                match checked {
+                    Ok(Check::Send { etag }) => {
+                        set_etag(&mut write, etag);
+                        match provider.write(&token, &calendar, &write) {
+                            Err(ProviderError::PreconditionFailed) if attempt == 0 => continue,
+                            Err(ProviderError::PreconditionFailed) => {
+                                outcome = Some(Outcome::Conflict(None));
+                            }
+                            other => outcome = Some(Outcome::Sent(other)),
+                        }
+                    }
+                    Ok(Check::AlreadyDone) => outcome = Some(Outcome::Sent(Ok(None))),
+                    Ok(Check::Conflict { remote }) => {
+                        outcome = Some(Outcome::Conflict(remote.map(|r| *r)));
+                    }
+                    Err(e) => outcome = Some(Outcome::Sent(Err(e))),
+                }
+                break;
+            }
+            match outcome.unwrap_or(Outcome::Conflict(None)) {
+                Outcome::Conflict(remote) => {
+                    let remote = remote.map(|r| mark_self(r, &account.email).snapshot());
+                    store
+                        .record_conflict(change.id, remote.as_ref(), self.now())
+                        .map_err(store_error)?;
+                    held.insert(change.event_id);
+                    self.notify(Notice::DataChanged);
+                }
+                Outcome::Sent(Ok(remote)) => {
                     let remote = remote.map(|r| mark_self(r, &account.email).snapshot());
                     store
                         .accept_change(change.id, remote.as_ref())
@@ -287,18 +346,18 @@ impl Engine {
                     accepted += 1;
                     self.notify(Notice::DataChanged);
                 }
-                Err(
+                Outcome::Sent(Err(
                     e @ (ProviderError::Offline(_)
                     | ProviderError::Retryable { .. }
                     | ProviderError::AuthExpired
                     | ProviderError::ConsentRequired(_)),
-                ) => {
+                )) => {
                     store
                         .set_change_state(change.id, ChangeState::Queued, None)
                         .map_err(store_error)?;
                     return Err(e);
                 }
-                Err(e) => {
+                Outcome::Sent(Err(e)) => {
                     store
                         .set_change_state(change.id, ChangeState::Failed, Some(&e.to_string()))
                         .map_err(store_error)?;
@@ -308,6 +367,25 @@ impl Engine {
             }
         }
         Ok(accepted)
+    }
+
+    /// FR-033: the user's choice for a conflict. "Keep mine" sends the change again on the
+    /// provider's version; "keep theirs" drops it and shows the provider's version.
+    pub fn resolve_conflict(&self, change_id: i64, keep: Keep) -> Result<(), ProviderError> {
+        let store = self.open()?;
+        let Some(change) = store.pending_change(change_id).map_err(store_error)? else {
+            return Ok(());
+        };
+        match keep {
+            Keep::Mine => store.keep_mine(change_id),
+            Keep::Theirs => store.keep_theirs(change_id),
+        }
+        .map_err(store_error)?;
+        self.notify(Notice::DataChanged);
+        if keep == Keep::Mine {
+            self.push_account(change.account_id)?;
+        }
+        Ok(())
     }
 
     /// The calendar and the request for one change; `None` when its event is gone.

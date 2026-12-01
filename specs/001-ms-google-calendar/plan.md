@@ -315,6 +315,20 @@ Changes made during implementation, recorded when they were made.
     panel. The daemon clears a stale "syncing" mark at start.
   - The autostart file is written once and never changed afterwards, so the user can turn
     autostart off with `Hidden=true` in it.
+- **2026-12-01, offline and conflict details chosen during T083 … T088** (US6, for the owner
+  to confirm):
+  - T086 needed no new code: `queue_create` (T061) already stores a recurring event as its
+    first occurrence, marked as not sent.
+  - Before an update or a delete is sent, the daemon fetches the event (one extra request per
+    change). After a 412 it compares the fields even when the etag looks unchanged, and sends a
+    change at most twice. Deleting an event the provider deleted too is no conflict. Answers to
+    invitations are not compared.
+  - Unsent events carry "↑" before their title, events in conflict "!". Each conflict and each
+    failed change gets a line above the calendar: "Choose a version" opens both versions side
+    by side in place of the calendar body ("Keep mine", "Keep theirs", "Later"); a failed
+    change can be dismissed, which removes an event that never reached the provider.
+  - The app sends `ResolveConflict`; when the daemon is not running, it applies the choice to
+    the store itself, and the daemon sends a kept change when it starts.
 - **2026-11-30, UI details chosen during T040 … T045** (for the owner to confirm): the time grid
   opens scrolled to one hour before the current time; the agenda first loads one month before
   and two months after the selected month and loads another month when scrolled within 300 px
