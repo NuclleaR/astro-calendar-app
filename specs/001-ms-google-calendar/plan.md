@@ -265,6 +265,30 @@ Changes made during implementation, recorded when they were made.
   for checks): fmt, clippy and tests run on every pull request and push to main inside the prebuilt
   GHCR image (`.github/ci/Dockerfile`); the release build and its artifacts still run only by
   hand (`workflow_dispatch`).
+- **2026-12-01, editing details chosen during T055 … T067** (US3, for the owner to confirm):
+  - Google updates and the cancelling of one occurrence use `PATCH` with `If-Match`, not `PUT`:
+    a `PUT` replaces the whole event and would clear fields the app does not store (reminder
+    overrides, conference data, colors). contracts/providers.md is updated.
+  - The event form and the event details open in place of the calendar body, like the
+    settings, rather than in a modal `Dialog`. Start and end use the `DatePicker` with its time
+    field (no separate `TimeField`); an all-day event shows its last day, stored as the
+    exclusive end. Recurrence is chosen with five buttons instead of a `Select`: none, every
+    day, week, month or year, from the first day on, without an end. Guests are email addresses
+    separated by commas.
+  - "Entire series" from one occurrence moves the master by as much as the occurrence moved
+    and gives it the new length. "This and following" ends the old series the day before
+    (Graph `endDate`) or one second before (Google `UNTIL`); the new series keeps an end date
+    but not a count, and a split at the first occurrence changes the whole series.
+  - Until the provider accepts a change, only the edited row shows the new values; the other
+    occurrences change at the next sync. A queued delete of a series, or of this and the
+    following occurrences, hides them at once.
+  - A permanent error (read-only calendar, calendar gone) marks the change `failed` and gives
+    the event back its `synced` state, so the next sync shows the provider's version; the
+    failed row stays for the user to see.
+  - Each sync pulls, then sends the queued changes. `ChangesQueued` sends at once; when it
+    accepted anything, that account is pulled again, so a new series shows all occurrences.
+    Syncs and sends run on one background worker (`scheduler::Jobs`), so no change goes out
+    twice at the same time. Changes of an event with a conflict wait for the user.
 - **2026-11-30, UI details chosen during T040 … T045** (for the owner to confirm): the time grid
   opens scrolled to one hour before the current time; the agenda first loads one month before
   and two months after the selected month and loads another month when scrolled within 300 px

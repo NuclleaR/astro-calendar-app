@@ -100,6 +100,14 @@ impl CalendarApp {
                     })),
             )
             .child(div().text_lg().child(self.period_title()))
+            .child(
+                Button::new("new-event")
+                    .icon(IconName::Plus)
+                    .label(i18n::text("event.new"))
+                    .small()
+                    .primary()
+                    .on_click(cx.listener(|this, _, window, cx| this.new_event(window, cx))),
+            )
             .child(div().flex_1())
             .child(h_flex().gap_1().children(views))
             .child(
@@ -111,6 +119,8 @@ impl CalendarApp {
                     .tooltip(i18n::text("toolbar.settings"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.settings_open = !this.settings_open;
+                        this.panel = None;
+                        this.prompt = None;
                         cx.notify();
                     })),
             )

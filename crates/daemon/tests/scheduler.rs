@@ -3,7 +3,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use astro_daemon::scheduler::{InstanceLock, Msg, SyncGate, wait_duration};
+use astro_daemon::scheduler::{InstanceLock, Job, Jobs, Msg, SyncGate, wait_duration};
 use jiff::{Timestamp, ToSpan};
 
 fn ts(seconds: i64) -> Timestamp {
@@ -71,4 +71,43 @@ fn a_second_daemon_instance_cannot_take_the_lock() {
     assert!(second.is_none());
     drop(first);
     assert!(InstanceLock::acquire(&path).unwrap().is_some());
+}
+
+// T066: sync and send share one worker, so a change is never sent twice at the same time.
+
+#[test]
+fn the_first_request_starts_the_worker_and_later_ones_are_folded_in() {
+    let jobs = Jobs::default();
+    assert!(jobs.request(Job::Push), "nothing runs: start a worker");
+    assert!(!jobs.request(Job::Sync), "a worker runs: it picks this up");
+    assert!(!jobs.request(Job::Push));
+    // The worker runs a sync first (it pulls and sends), then the send once more.
+    assert_eq!(jobs.next(), Some(Job::Sync));
+    assert_eq!(jobs.next(), Some(Job::Push));
+    assert_eq!(jobs.next(), None);
+    assert!(
+        jobs.request(Job::Sync),
+        "the worker stopped: start a new one"
+    );
+}
+
+#[test]
+fn a_request_while_the_worker_stops_is_not_lost() {
+    let jobs = std::sync::Arc::new(Jobs::default());
+    for _ in 0..200 {
+        assert!(jobs.request(Job::Push));
+        assert_eq!(jobs.next(), Some(Job::Push));
+        let other = std::sync::Arc::clone(&jobs);
+        let requester = std::thread::spawn(move || other.request(Job::Push));
+        let mut ran = 0;
+        while jobs.next().is_some() {
+            ran += 1;
+        }
+        let started_new = requester.join().unwrap();
+        // Either this worker ran the request, or the requester started a new worker.
+        assert!(ran == 1 || started_new, "the request was dropped");
+        if started_new {
+            while jobs.next().is_some() {}
+        }
+    }
 }

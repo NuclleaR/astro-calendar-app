@@ -1,14 +1,18 @@
 //! Microsoft Graph calendar client (contracts/providers.md, research R7).
 
 use astro_core::model::{
-    Attendee, Calendar, EventKind, EventTime, NewCalendar, NewEvent, Response,
+    Attendee, Calendar, ChangeScope, EventDraft, EventKind, EventTime, NewCalendar, NewEvent,
+    Repeat, Response,
 };
 use jiff::Timestamp;
-use jiff::civil::{Date, DateTime};
+use jiff::civil::{Date, DateTime, Weekday};
 use jiff::tz::TimeZone;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{Provider, ProviderError, RemoteEvent, SyncBatch, Window};
+use super::{
+    Provider, ProviderError, RemoteEvent, SyncBatch, Target, Window, Write, day_of, draft_zone,
+    event_zone, shifted_series_times,
+};
 use crate::http::{Http, Method};
 use crate::oauth::percent_encode;
 
@@ -214,6 +218,251 @@ pub fn map_event(value: &Value) -> Option<RemoteEvent> {
 
 pub use super::in_window;
 
+/// A Graph `dateTimeTimeZone` in the event's own zone (IANA names are accepted).
+fn graph_time(time: &EventTime, tz: &TimeZone, zone_name: &str) -> Value {
+    let local = match time {
+        EventTime::At(ts) => ts
+            .to_zoned_datetime(tz.clone())
+            .datetime()
+            .strftime("%Y-%m-%dT%H:%M:%S")
+            .to_string(),
+        EventTime::Date(day) => format!("{day}T00:00:00"),
+    };
+    json!({ "dateTime": local, "timeZone": zone_name })
+}
+
+fn weekday_name(day: Weekday) -> &'static str {
+    match day {
+        Weekday::Monday => "monday",
+        Weekday::Tuesday => "tuesday",
+        Weekday::Wednesday => "wednesday",
+        Weekday::Thursday => "thursday",
+        Weekday::Friday => "friday",
+        Weekday::Saturday => "saturday",
+        Weekday::Sunday => "sunday",
+    }
+}
+
+/// A Graph `patternedRecurrence` for the dialog's choices, from the first day on.
+fn recurrence_for(repeat: Repeat, first: Date) -> Value {
+    let pattern = match repeat {
+        Repeat::Daily => json!({ "type": "daily", "interval": 1 }),
+        Repeat::Weekly => json!({
+            "type": "weekly", "interval": 1, "daysOfWeek": [weekday_name(first.weekday())]
+        }),
+        Repeat::Monthly => json!({
+            "type": "absoluteMonthly", "interval": 1, "dayOfMonth": first.day()
+        }),
+        Repeat::Yearly => json!({
+            "type": "absoluteYearly", "interval": 1, "dayOfMonth": first.day(),
+            "month": first.month()
+        }),
+    };
+    json!({ "pattern": pattern, "range": { "type": "noEnd", "startDate": first.to_string() } })
+}
+
+/// The fields of a draft as a Graph event body, with `start`/`end` given separately.
+fn event_body(draft: &EventDraft, start: &EventTime, end: &EventTime) -> Value {
+    let tz = draft_zone(draft);
+    let zone_name = draft.time_zone.as_deref().unwrap_or("UTC");
+    json!({
+        "subject": draft.title,
+        "isAllDay": draft.all_day,
+        "start": graph_time(start, &tz, zone_name),
+        "end": graph_time(end, &tz, zone_name),
+        "location": { "displayName": draft.location },
+        "body": { "contentType": "text", "content": draft.description },
+    })
+}
+
+/// The full attendee list (FR-020); known names are kept.
+fn attendees_body(draft: &EventDraft, known: &[Attendee]) -> Value {
+    Value::Array(
+        draft
+            .attendees
+            .iter()
+            .map(|email| {
+                let mut address = json!({ "address": email });
+                if let Some(name) = known
+                    .iter()
+                    .find(|a| a.email.eq_ignore_ascii_case(email))
+                    .and_then(|a| a.name.clone())
+                {
+                    address["name"] = Value::String(name);
+                }
+                json!({ "emailAddress": address, "type": "required" })
+            })
+            .collect(),
+    )
+}
+
+impl MsGraph {
+    fn send(
+        &self,
+        method: Method,
+        url: &str,
+        token: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, ProviderError> {
+        Ok(self.http.request(method, url, token, &[], body)?.body)
+    }
+
+    fn event_url(&self, remote_id: &str) -> String {
+        format!("{}/me/events/{}", self.base, percent_encode(remote_id))
+    }
+
+    fn create(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        body: &Value,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        let created = self.send(
+            Method::Post,
+            &self.calendar_url(calendar, "events"),
+            token,
+            Some(body),
+        )?;
+        Ok(map_event(&created))
+    }
+
+    /// The master's recurrence and the day the split occurrence falls on, or `None` when the
+    /// occurrence is the series' first day (then "following" covers the whole series).
+    fn split_point(target: &Target) -> Result<Option<(Value, Date)>, ProviderError> {
+        let master = target.master()?;
+        let recurrence: Value = master
+            .recurrence
+            .as_deref()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .ok_or_else(|| ProviderError::Other("the series has no recurrence".into()))?;
+        let zone = event_zone(&target.event);
+        let split = day_of(&target.event.series_position(), &zone);
+        let first = recurrence
+            .pointer("/range/startDate")
+            .and_then(Value::as_str)
+            .and_then(|d| d.parse::<Date>().ok())
+            .unwrap_or_else(|| day_of(&master.start, &zone));
+        Ok((split > first).then_some((recurrence, split)))
+    }
+
+    /// Ends the series on the day before `split` (inclusive `endDate`).
+    fn end_series(
+        &self,
+        token: &str,
+        target: &Target,
+        recurrence: &Value,
+        split: Date,
+    ) -> Result<(), ProviderError> {
+        let mut ended = recurrence.clone();
+        let last = split.yesterday().unwrap_or(split);
+        ended["range"]["type"] = json!("endDate");
+        ended["range"]["endDate"] = json!(last.to_string());
+        self.send(
+            Method::Patch,
+            &self.event_url(target.master_id()?),
+            token,
+            Some(&json!({ "recurrence": ended })),
+        )?;
+        Ok(())
+    }
+
+    fn update(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        target: &Target,
+        scope: ChangeScope,
+        draft: &EventDraft,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        let mut body = event_body(draft, &draft.start, &draft.end);
+        if target.attendees_changed(draft) {
+            body["attendees"] = attendees_body(draft, &target.attendees);
+        }
+        let series = match scope {
+            ChangeScope::Following => match Self::split_point(target)? {
+                Some((recurrence, split)) => {
+                    self.end_series(token, target, &recurrence, split)?;
+                    let mut next = recurrence.clone();
+                    let range = next["range"].as_object_mut();
+                    if let Some(range) = range {
+                        if range.get("type").and_then(Value::as_str) != Some("endDate") {
+                            range.insert("type".into(), json!("noEnd"));
+                            range.remove("endDate");
+                        }
+                        range.remove("numberOfOccurrences");
+                        range.insert(
+                            "startDate".into(),
+                            json!(day_of(&draft.start, &draft_zone(draft)).to_string()),
+                        );
+                    }
+                    body["recurrence"] = next;
+                    body["attendees"] = attendees_body(draft, &target.attendees);
+                    return self.create(token, calendar, &body);
+                }
+                None => true,
+            },
+            ChangeScope::Series => true,
+            ChangeScope::This | ChangeScope::None => false,
+        };
+        let url = if series {
+            match target
+                .master
+                .as_ref()
+                .and_then(|master| shifted_series_times(draft, &target.event, master))
+            {
+                Some((start, end)) => {
+                    let shifted = event_body(draft, &start, &end);
+                    body["start"] = shifted["start"].clone();
+                    body["end"] = shifted["end"].clone();
+                }
+                None => {
+                    let fields = body.as_object_mut().expect("an object");
+                    fields.remove("start");
+                    fields.remove("end");
+                }
+            }
+            self.event_url(target.master_id()?)
+        } else {
+            self.event_url(own_id(target)?)
+        };
+        let updated = self.send(Method::Patch, &url, token, Some(&body))?;
+        Ok(map_event(&updated))
+    }
+
+    fn delete(
+        &self,
+        token: &str,
+        target: &Target,
+        scope: ChangeScope,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        let url = match scope {
+            ChangeScope::Following => match Self::split_point(target)? {
+                Some((recurrence, split)) => {
+                    return self
+                        .end_series(token, target, &recurrence, split)
+                        .map(|()| None);
+                }
+                None => self.event_url(target.master_id()?),
+            },
+            ChangeScope::Series => self.event_url(target.master_id()?),
+            ChangeScope::This | ChangeScope::None => self.event_url(own_id(target)?),
+        };
+        match self.send(Method::Delete, &url, token, None) {
+            Ok(_) | Err(ProviderError::NotFound) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// The remote id of the row itself; a new event has none until its create is accepted.
+fn own_id(target: &Target) -> Result<&str, ProviderError> {
+    target
+        .event
+        .remote_id
+        .as_deref()
+        .ok_or_else(|| ProviderError::Other("the event was not created in the provider yet".into()))
+}
+
 impl Provider for MsGraph {
     fn list_calendars(&self, token: &str) -> Result<Vec<NewCalendar>, ProviderError> {
         let url = format!(
@@ -290,6 +539,33 @@ impl Provider for MsGraph {
             Ok(body) => Ok(map_event(&body)),
             Err(ProviderError::NotFound) => Ok(None),
             Err(e) => Err(e),
+        }
+    }
+
+    fn write(
+        &self,
+        token: &str,
+        calendar: &Calendar,
+        write: &Write,
+    ) -> Result<Option<RemoteEvent>, ProviderError> {
+        match write {
+            Write::Create { draft } => {
+                let mut body = event_body(draft, &draft.start, &draft.end);
+                if let Some(repeat) = draft.repeat {
+                    body["recurrence"] =
+                        recurrence_for(repeat, day_of(&draft.start, &draft_zone(draft)));
+                }
+                if !draft.attendees.is_empty() {
+                    body["attendees"] = attendees_body(draft, &[]);
+                }
+                self.create(token, calendar, &body)
+            }
+            Write::Update {
+                target,
+                scope,
+                draft,
+            } => self.update(token, calendar, target, *scope, draft),
+            Write::Delete { target, scope } => self.delete(token, target, *scope),
         }
     }
 }

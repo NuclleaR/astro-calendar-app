@@ -206,6 +206,11 @@ impl CalendarApp {
             let title = Self::event_title(event);
             h_flex()
                 .id(format!("event-{}-{day}", event.id))
+                .cursor_pointer()
+                .on_click(cx.listener({
+                    let id = event.id;
+                    move |this, _, window, cx| this.open_event(id, window, cx)
+                }))
                 .h(px(ROW))
                 .gap_2()
                 .items_center()

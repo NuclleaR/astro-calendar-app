@@ -5,7 +5,10 @@ mod accounts;
 mod agenda;
 mod calendars;
 mod clock;
+mod event_details;
+mod event_dialog;
 mod month;
+mod prompts;
 mod settings;
 mod time_grid;
 mod toolbar;
@@ -82,6 +85,10 @@ pub struct CalendarApp {
     pickers: HashMap<i64, (Entity<ColorPickerState>, Subscription)>,
     /// The account whose disconnect waits for confirmation (FR-007).
     confirm_disconnect: Option<i64>,
+    /// Event details or the event form, in place of the calendar body.
+    panel: Option<event_dialog::EventPanel>,
+    /// A question before a change (FR-016, FR-017, FR-037).
+    prompt: Option<prompts::Prompt>,
     /// Keeps the theme in step with the system appearance (FR-043).
     _appearance: Subscription,
 }
@@ -139,6 +146,8 @@ impl CalendarApp {
             settings_open: false,
             pickers: HashMap::new(),
             confirm_disconnect: None,
+            panel: None,
+            prompt: None,
             _appearance: appearance,
         };
         app.reload();
@@ -277,6 +286,8 @@ impl CalendarApp {
     fn set_view(&mut self, view: ViewKind, cx: &mut Context<Self>) {
         self.view = view;
         self.settings_open = false;
+        self.panel = None;
+        self.prompt = None;
         if let Err(e) = self.store.set_last_view(view) {
             eprintln!("astro-calendar: cannot save the view: {e}");
         }
@@ -398,6 +409,8 @@ impl Render for CalendarApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = if self.settings_open {
             self.render_settings(cx).into_any_element()
+        } else if let Some(panel) = self.render_event_panel(window, cx) {
+            panel
         } else {
             match self.view {
                 ViewKind::Day | ViewKind::Week => self.render_time_grid(window, cx),

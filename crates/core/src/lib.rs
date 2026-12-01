@@ -8,4 +8,5 @@ pub const APP_NAME: &str = "Astro Calendar";
 pub mod ipc;
 pub mod model;
 pub mod paths;
+pub mod series;
 pub mod store;

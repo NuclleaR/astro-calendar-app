@@ -34,7 +34,7 @@ own.
 - [x] T003 [P] Create `crates/daemon/Cargo.toml` (package `astro-daemon`; deps `astro-core`, `ureq` 3, `ring` at the version `ureq` already resolves, `keyring-core` with target-specific stores — Linux `dbus-secret-service-keyring-store`, macOS `apple-native-keyring-store`, Windows `windows-native-keyring-store` —, `notify-rust` with `default-features = false, features = ["d"]` on Linux and defaults elsewhere, `open`, `jiff`, `serde`, `serde_json`; dev-dep `mockito`) and a stub `crates/daemon/src/main.rs`
 - [x] T004 [P] Create `crates/app/Cargo.toml` (package `astro-calendar`; deps `astro-core`, `gpui-kit` 0.11, `jiff`; dev-dep `gpui-kit` with feature `test-support`) and `crates/app/src/main.rs` that opens one empty window
 - [x] T005 [P] Create `.gitignore` with `/target`
-- [ ] T006 [P] Create `.github/workflows/ci.yml` (research R14):
+- [x] T006 [P] Create `.github/workflows/ci.yml` (research R14):
   - ubuntu-latest installs the GPUI build packages and `mesa-vulkan-drivers`, then runs `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace`.
   - macos-latest and windows-latest run `cargo build --workspace --release` and `cargo test -p astro-core -p astro-daemon`. Paused by the owner on 2026-12-01: the workflow has the Linux job only, and it runs only when started by hand until the owner approves a release (plan.md Deviations).
   - All jobs read `ASTRO_MS_CLIENT_ID`, `ASTRO_GOOGLE_CLIENT_ID` and `ASTRO_GOOGLE_CLIENT_SECRET` from repository secrets and upload the release binaries as artifacts.
@@ -250,27 +250,27 @@ Google calendar; check Outlook and Google Calendar (quickstart.md rows 7–9).
 
 ### Tests for User Story 3 ⚠️ write first, make them fail
 
-- [ ] T055 [P] [US3] Write failing queue tests in `crates/core/tests/pending.rs`:
+- [x] T055 [P] [US3] Write failing queue tests in `crates/core/tests/pending.rs`:
   - Enqueueing a create, update or delete writes a PendingChange with data-model.md `PendingChange.op`, `PendingChange.scope`, `PendingChange.payload`, `PendingChange.base_snapshot`, `PendingChange.base_etag` and `PendingChange.state` = `queued`.
   - `PendingChange.id` keeps the order.
   - The target gets `Event.sync_state` = `pending`, and a create inserts an Event with `Event.remote_id` null.
   - Writes to a calendar with `Calendar.writable` = false are rejected (FR-015).
-- [ ] T056 [P] [US3] Write failing FR-037 tests in `crates/core/tests/series.rs`: a "this and following" or "entire series" edit on a series with later `Event.kind` = `exception` rows (data-model.md) needs confirmation; without later exceptions it does not
-- [ ] T057 [P] [US3] Write failing Graph write tests in `crates/daemon/tests/edits_msgraph.rs` against `mockito`:
+- [x] T056 [P] [US3] Write failing FR-037 tests in `crates/core/tests/series.rs`: a "this and following" or "entire series" edit on a series with later `Event.kind` = `exception` rows (data-model.md) needs confirmation; without later exceptions it does not
+- [x] T057 [P] [US3] Write failing Graph write tests in `crates/daemon/tests/edits_msgraph.rs` against `mockito`:
   - Every create/update/delete row of contracts/providers.md is covered.
   - The "following" split PATCHes `recurrence.range.endDate`, then POSTs the new series.
   - Writes send an IANA `timeZone`.
-- [ ] T058 [P] [US3] Write failing Google write tests in `crates/daemon/tests/edits_google.rs` against `mockito`:
+- [x] T058 [P] [US3] Write failing Google write tests in `crates/daemon/tests/edits_google.rs` against `mockito`:
   - Every create/update/delete row of contracts/providers.md is covered.
   - Updates send `If-Match` with the base etag and `sendUpdates=all`.
   - An instance is cancelled with `status: "cancelled"`.
   - The "following" split sets RRULE `UNTIL`, then inserts the new series.
-- [ ] T059 [P] [US3] Write failing send tests in `crates/daemon/tests/send_queue.rs` with the fake provider:
+- [x] T059 [P] [US3] Write failing send tests in `crates/daemon/tests/send_queue.rs` with the fake provider:
   - `ChangesQueued` sends at once (FR-018), in data-model.md `PendingChange.id` order.
   - An accepted change deletes its row, sets `Event.sync_state` = `synced`, and fills `Event.remote_id` and `Event.etag`.
   - A 403 on a read-only calendar and `CalendarGone` set `PendingChange.state` = `failed` with `PendingChange.error`.
   - Network errors keep the row `queued`.
-- [ ] T060 [P] [US3] Write failing view tests in `crates/app/tests/event_dialog.rs`:
+- [x] T060 [P] [US3] Write failing view tests in `crates/app/tests/event_dialog.rs`:
   - The dialog has title, start, end, all-day, location, description and recurrence (FR-014).
   - Read-only calendars get no edit or delete actions (FR-015).
   - Delete asks first (FR-016).
@@ -279,13 +279,13 @@ Google calendar; check Outlook and Google Calendar (quickstart.md rows 7–9).
 
 ### Implementation for User Story 3
 
-- [ ] T061 [US3] Implement the enqueue API in `crates/core/src/store/pending.rs` until T055 passes
-- [ ] T062 [US3] Implement later-exception detection in `crates/core/src/series.rs` until T056 passes
+- [x] T061 [US3] Implement the enqueue API in `crates/core/src/store/pending.rs` until T055 passes
+- [x] T062 [US3] Implement later-exception detection in `crates/core/src/series.rs` until T056 passes
 - [ ] T063 [US3] Verify the Google "this and following" split (RRULE `UNTIL` + new series) and what happens to later exceptions with a real Google account (research R10); record the result in `specs/001-ms-google-calendar/research.md` R10
-- [ ] T064 [US3] Implement the write operations in `crates/daemon/src/provider/msgraph.rs` until T057 passes
-- [ ] T065 [US3] Implement the write operations in `crates/daemon/src/provider/google.rs` until T058 passes
-- [ ] T066 [US3] Implement the push side of `crates/daemon/src/sync.rs` (send queued changes in order on `ChangesQueued` and after each pull) until T059 passes
-- [ ] T067 [US3] Implement the event dialog and prompts until T060 passes:
+- [x] T064 [US3] Implement the write operations in `crates/daemon/src/provider/msgraph.rs` until T057 passes
+- [x] T065 [US3] Implement the write operations in `crates/daemon/src/provider/google.rs` until T058 passes
+- [x] T066 [US3] Implement the push side of `crates/daemon/src/sync.rs` (send queued changes in order on `ChangesQueued` and after each pull) until T059 passes
+- [x] T067 [US3] Implement the event dialog and prompts until T060 passes:
   - `crates/app/src/views/event_dialog.rs` uses gpui-kit `DatePicker`, `TimeField`, `Input`, `Textarea`, `Select` (recurrence) and `Dialog`.
   - `crates/app/src/views/prompts.rs` holds the scope prompt and the delete confirmation.
   - The app writes through `crates/core/src/store/pending.rs` and sends `ChangesQueued`.

@@ -7,13 +7,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use astro_core::ipc::Notice;
-use astro_core::model::{Account, AccountStatus, Provider as ProviderKind};
+use astro_core::model::{
+    Account, AccountStatus, Calendar, ChangeOp, ChangeState, PendingChange,
+    Provider as ProviderKind,
+};
 use astro_core::store::{Store, StoreError};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::provider::{Provider, ProviderError, Window};
+use crate::provider::{Provider, ProviderError, Target, Window, Write};
 
 /// Hands out access tokens for accounts (refreshing them when needed).
 pub trait TokenSource: Send + Sync {
@@ -137,7 +140,10 @@ impl Engine {
             .map_err(store_error)?;
         self.notify(Notice::SyncStarted { account_id });
 
-        let result = self.pull(&store, &account);
+        // Pull first, then send what the app queued (FR-018, FR-031).
+        let result = self
+            .pull(&store, &account)
+            .and_then(|()| self.push(&store, &account).map(|_| ()));
 
         let finished = self.now();
         let outcome = match &result {
@@ -192,6 +198,144 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// FR-018: sends the queued changes of every account that has some. Returns the number
+    /// of accepted changes per account.
+    pub fn push_all(&self) -> Vec<(i64, Result<usize, ProviderError>)> {
+        let store = match self.open() {
+            Ok(store) => store,
+            Err(e) => return vec![(0, Err(e))],
+        };
+        let accounts = match store.accounts_with_queued_changes() {
+            Ok(accounts) => accounts,
+            Err(e) => return vec![(0, Err(store_error(e)))],
+        };
+        accounts
+            .into_iter()
+            .map(|id| (id, self.push_account(id)))
+            .collect()
+    }
+
+    /// Sends one account's queued changes in their order (FR-031).
+    pub fn push_account(&self, account_id: i64) -> Result<usize, ProviderError> {
+        let store = self.open()?;
+        let account = store
+            .account(account_id)
+            .map_err(store_error)?
+            .ok_or_else(|| ProviderError::Other(format!("account {account_id} not found")))?;
+        self.push(&store, &account)
+    }
+
+    /// The queued changes of one account, oldest first. A network or service error stops at
+    /// that change so the order holds; a permanent error marks it failed and goes on
+    /// (data-model.md state transitions).
+    fn push(&self, store: &Store, account: &Account) -> Result<usize, ProviderError> {
+        store.requeue_sending(account.id).map_err(store_error)?;
+        let changes: Vec<PendingChange> = store
+            .pending_changes(account.id)
+            .map_err(store_error)?
+            .into_iter()
+            .filter(|c| c.state == ChangeState::Queued)
+            .collect();
+        if changes.is_empty() {
+            return Ok(0);
+        }
+        let provider = self.providers.get(&account.provider).ok_or_else(|| {
+            ProviderError::Other(format!("{} is not configured", account.provider))
+        })?;
+        let token = self.token_for(store, account)?;
+        // Changes of an event whose earlier change is in conflict wait for the user (FR-033).
+        let mut held: HashSet<i64> = store
+            .changes_in_state(ChangeState::Conflict)
+            .map_err(store_error)?
+            .iter()
+            .map(|c| c.event_id)
+            .collect();
+        let mut accepted = 0;
+        for change in changes {
+            if held.contains(&change.event_id) {
+                continue;
+            }
+            // Reread: an earlier accepted change may have re-based this one.
+            let Some(change) = store.pending_change(change.id).map_err(store_error)? else {
+                continue;
+            };
+            let Some((calendar, write)) = self.prepare(store, &change)? else {
+                continue;
+            };
+            store
+                .set_change_state(change.id, ChangeState::Sending, None)
+                .map_err(store_error)?;
+            match provider.write(&token, &calendar, &write) {
+                Ok(remote) => {
+                    store
+                        .accept_change(change.id, remote.map(|r| r.snapshot()).as_ref())
+                        .map_err(store_error)?;
+                    accepted += 1;
+                    self.notify(Notice::DataChanged);
+                }
+                Err(
+                    e @ (ProviderError::Offline(_)
+                    | ProviderError::Retryable { .. }
+                    | ProviderError::AuthExpired
+                    | ProviderError::ConsentRequired(_)),
+                ) => {
+                    store
+                        .set_change_state(change.id, ChangeState::Queued, None)
+                        .map_err(store_error)?;
+                    return Err(e);
+                }
+                Err(e) => {
+                    store
+                        .set_change_state(change.id, ChangeState::Failed, Some(&e.to_string()))
+                        .map_err(store_error)?;
+                    held.insert(change.event_id);
+                    self.notify(Notice::DataChanged);
+                }
+            }
+        }
+        Ok(accepted)
+    }
+
+    /// The calendar and the request for one change; `None` when its event is gone.
+    fn prepare(
+        &self,
+        store: &Store,
+        change: &PendingChange,
+    ) -> Result<Option<(Calendar, Write)>, ProviderError> {
+        let Some(event) = store.event(change.event_id).map_err(store_error)? else {
+            return Ok(None);
+        };
+        let calendar = store
+            .calendar(event.calendar_id)
+            .map_err(store_error)?
+            .ok_or(ProviderError::CalendarGone)?;
+        let invalid = || ProviderError::Other(format!("change {} cannot be read", change.id));
+        let target = || -> Result<Target, ProviderError> {
+            Ok(Target {
+                master: store.series_master(&event).map_err(store_error)?,
+                attendees: store.attendees(event.id).map_err(store_error)?,
+                etag: change.base_etag.clone(),
+                event: event.clone(),
+            })
+        };
+        let write = match change.op {
+            ChangeOp::Create => Write::Create {
+                draft: change.draft().ok_or_else(invalid)?,
+            },
+            ChangeOp::Update => Write::Update {
+                target: target()?,
+                scope: change.scope,
+                draft: change.draft().ok_or_else(invalid)?,
+            },
+            ChangeOp::Delete => Write::Delete {
+                target: target()?,
+                scope: change.scope,
+            },
+            ChangeOp::Respond => return Err(invalid()),
+        };
+        Ok(Some((calendar, write)))
     }
 
     /// A usable access token, marking the account when the user must sign in again (FR-006).

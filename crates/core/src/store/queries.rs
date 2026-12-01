@@ -333,7 +333,8 @@ impl Store {
     }
 
     /// Events that intersect `[from, to)` in `tz`, from visible calendars, without masters and
-    /// without events that have a pending delete (data-model.md Event).
+    /// without events that a pending delete covers: the event itself, its whole series, or the
+    /// series from that occurrence on (data-model.md Event, FR-017).
     pub fn events_in_period(&self, from: Date, to: Date, tz: &TimeZone) -> Result<Vec<Event>> {
         let start_of = |date: Date| -> Result<String> {
             let ts = tz
@@ -344,8 +345,16 @@ impl Store {
         let sql = format!(
             "SELECT {EVENT_COLUMNS} FROM event e JOIN calendar c ON c.id = e.calendar_id
              WHERE c.visible = 1 AND e.kind != 'master'
-               AND NOT EXISTS (SELECT 1 FROM pending_change p
-                               WHERE p.event_id = e.id AND p.op = 'delete')
+               AND NOT EXISTS (
+                   SELECT 1 FROM pending_change p JOIN event t ON t.id = p.event_id
+                   WHERE p.op = 'delete' AND p.state != 'failed'
+                     AND (p.event_id = e.id
+                       OR (p.scope IN ('series', 'following')
+                           AND t.calendar_id = e.calendar_id
+                           AND e.series_remote_id = t.series_remote_id
+                           AND (p.scope = 'series'
+                             OR COALESCE(e.original_start, e.start)
+                                >= COALESCE(t.original_start, t.start)))))
                AND ((e.all_day = 0 AND e.start < ?1 AND e.\"end\" > ?2)
                  OR (e.all_day = 1 AND e.start < ?3 AND e.\"end\" > ?4))
              ORDER BY e.start, e.id"

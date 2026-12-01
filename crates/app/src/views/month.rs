@@ -112,7 +112,7 @@ impl CalendarApp {
                 .children(
                     bars.iter()
                         .filter(|b| b.lane < shown_lanes)
-                        .map(|bar| self.month_bar(bar, week)),
+                        .map(|bar| self.month_bar(bar, week, cx)),
                 )
         });
 
@@ -124,12 +124,17 @@ impl CalendarApp {
             .into_any_element()
     }
 
-    fn month_bar(&self, bar: &Bar, week: usize) -> impl IntoElement + use<> {
+    fn month_bar(&self, bar: &Bar, week: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
         let event = &self.events[bar.event];
         let title = Self::event_title(event);
         let color = self.calendar_color(event.calendar_id);
         let base = div()
             .id(format!("event-{}-week-{week}", event.id))
+            .cursor_pointer()
+            .on_click(cx.listener({
+                let id = event.id;
+                move |this, _, window, cx| this.open_event(id, window, cx)
+            }))
             .absolute()
             .top(px(DATE_ROW + bar.lane as f32 * LANE))
             .left(relative(bar.first as f32 / 7.))

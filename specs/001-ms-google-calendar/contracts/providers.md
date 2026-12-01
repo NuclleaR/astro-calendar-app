@@ -14,13 +14,17 @@ Base URLs: `https://graph.microsoft.com/v1.0` and `https://www.googleapis.com/ca
 | `fetch_range(cal, start, end)` | `GET /me/calendars/{id}/calendarView?startDateTime&endDateTime` | `GET /calendars/{id}/events?singleEvents=true&timeMin&timeMax` |
 | `get_event(cal, id)` | `GET /me/events/{id}` | `GET /calendars/{cal}/events/{id}` |
 | `create_event` | `POST /me/calendars/{id}/events` | `POST /calendars/{id}/events?sendUpdates=all` |
-| `update(this)` | `PATCH /me/events/{occurrenceId}` | `PUT /calendars/{cal}/events/{instanceId}?sendUpdates=all` with `If-Match` |
-| `update(series)` | `PATCH /me/events/{seriesMasterId}` | `PUT /calendars/{cal}/events/{masterId}?sendUpdates=all` with `If-Match` |
-| `update(following)` | `PATCH` master `recurrence.range.endDate`, then `POST` new series | `PUT` master with `UNTIL`, then `POST` new series |
-| `delete(this)` | `DELETE /me/events/{occurrenceId}` | `PUT` instance with `status: "cancelled"` |
+| `update(this)` | `PATCH /me/events/{occurrenceId}` | `PATCH /calendars/{cal}/events/{instanceId}?sendUpdates=all` with `If-Match` |
+| `update(series)` | `PATCH /me/events/{seriesMasterId}` | `PATCH /calendars/{cal}/events/{masterId}?sendUpdates=all` with `If-Match` |
+| `update(following)` | `PATCH` master `recurrence.range.endDate`, then `POST` new series | `PATCH` master with `UNTIL`, then `POST` new series |
+| `delete(this)` | `DELETE /me/events/{occurrenceId}` | `PATCH` instance with `status: "cancelled"` |
 | `delete(series)` | `DELETE /me/events/{seriesMasterId}` | `DELETE /calendars/{cal}/events/{masterId}?sendUpdates=all` |
 | `delete(single)` | `DELETE /me/events/{id}` | `DELETE /calendars/{cal}/events/{id}?sendUpdates=all` |
 | `respond(accept\|decline)` | `POST /me/events/{id}/accept` or `/decline` `{ "sendResponse": true }` | `PATCH /calendars/{cal}/events/{id}?sendUpdates=all` `{ "attendeesOmitted": true, "attendees": [self with responseStatus] }` |
+
+Google writes use `PATCH` rather than `PUT` (plan.md Deviations, 2026-12-01): a `PUT` replaces the
+whole event and would clear what the app does not store, such as reminder overrides or conference
+data. `If-Match` works the same with `PATCH`.
 
 ## Error mapping
 

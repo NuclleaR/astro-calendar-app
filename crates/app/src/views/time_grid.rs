@@ -98,7 +98,7 @@ impl CalendarApp {
                     .children(
                         grid.all_day
                             .iter()
-                            .map(|bar| self.all_day_bar(bar, columns)),
+                            .map(|bar| self.all_day_bar(bar, columns, cx)),
                     ),
             );
 
@@ -144,7 +144,7 @@ impl CalendarApp {
                         .border_t_1()
                         .border_color(theme.border.opacity(0.5))
                 }))
-                .children(blocks.into_iter().map(|block| self.timed_block(block)))
+                .children(blocks.into_iter().map(|block| self.timed_block(block, cx)))
                 .children(now_line)
         });
 
@@ -177,11 +177,16 @@ impl CalendarApp {
             .into_any_element()
     }
 
-    fn all_day_bar(&self, bar: &Bar, columns: f32) -> impl IntoElement + use<> {
+    fn all_day_bar(&self, bar: &Bar, columns: f32, cx: &Context<Self>) -> impl IntoElement + use<> {
         let event = &self.events[bar.event];
         let title = Self::event_title(event);
         div()
             .id(format!("event-{}-all-day", event.id))
+            .cursor_pointer()
+            .on_click(cx.listener({
+                let id = event.id;
+                move |this, _, window, cx| this.open_event(id, window, cx)
+            }))
             .absolute()
             .top(px(bar.lane as f32 * LANE + 2.))
             .left(relative(bar.first as f32 / columns))
@@ -198,7 +203,7 @@ impl CalendarApp {
             .child(div().truncate().child(title))
     }
 
-    fn timed_block(&self, block: &TimedBlock) -> impl IntoElement + use<> {
+    fn timed_block(&self, block: &TimedBlock, cx: &Context<Self>) -> impl IntoElement + use<> {
         let event = &self.events[block.event];
         let title = Self::event_title(event);
         let duration = (block.end_minute.saturating_sub(block.start_minute)).max(MIN_BLOCK_MINUTES);
@@ -211,6 +216,11 @@ impl CalendarApp {
         let columns = block.columns as f32;
         div()
             .id(format!("event-{}-grid", event.id))
+            .cursor_pointer()
+            .on_click(cx.listener({
+                let id = event.id;
+                move |this, _, window, cx| this.open_event(id, window, cx)
+            }))
             .absolute()
             .top(px(block.start_minute as f32 * HOUR_HEIGHT / 60.))
             .h(px(duration as f32 * HOUR_HEIGHT / 60. - 1.))

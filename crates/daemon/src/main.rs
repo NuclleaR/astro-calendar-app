@@ -14,7 +14,7 @@ use astro_daemon::http::Http;
 use astro_daemon::lifecycle::{AppStarter, Lifecycle, Next, app_path};
 use astro_daemon::provider::google::GoogleCalendar;
 use astro_daemon::provider::msgraph::MsGraph;
-use astro_daemon::scheduler::{InstanceLock, Msg, SyncGate, wait_duration};
+use astro_daemon::scheduler::{InstanceLock, Job, Jobs, Msg, wait_duration};
 use astro_daemon::secrets::{OsSecretStore, SecretStore};
 use astro_daemon::server::{Clients, serve};
 use astro_daemon::sync::Engine;
@@ -42,6 +42,8 @@ struct Daemon {
     tokens: Arc<OAuthTokens>,
     clients: Clients,
     scheduler: Sender<Msg>,
+    /// Syncs and sends run one at a time in the background.
+    jobs: Arc<Jobs>,
     db_path: std::path::PathBuf,
     #[cfg(target_os = "linux")]
     tray: Option<Tray>,
@@ -144,13 +146,13 @@ fn run() -> Result<(), BoxError> {
         tokens,
         clients,
         scheduler: tx,
+        jobs: Arc::new(Jobs::default()),
         db_path,
         #[cfg(target_os = "linux")]
         tray,
     };
-    let gate = Arc::new(SyncGate::default());
     let mut last_sync = Timestamp::now();
-    start_sync(&daemon.engine, &gate);
+    run_job(&daemon, Job::Sync);
     loop {
         let interval = i64::from(store.sync_interval_minutes()?);
         let next_sync = last_sync
@@ -159,12 +161,12 @@ fn run() -> Result<(), BoxError> {
         let wait = wait_duration(Timestamp::now(), next_sync, None);
         match rx.recv_timeout(wait) {
             Ok(Msg::SyncNow) => {
-                start_sync(&daemon.engine, &gate);
+                run_job(&daemon, Job::Sync);
                 last_sync = Timestamp::now();
             }
             Err(RecvTimeoutError::Timeout) => {
                 if Timestamp::now() >= next_sync {
-                    start_sync(&daemon.engine, &gate);
+                    run_job(&daemon, Job::Sync);
                     last_sync = Timestamp::now();
                 }
             }
@@ -186,17 +188,42 @@ fn run() -> Result<(), BoxError> {
     }
 }
 
-/// Starts a background sync unless one is running (a request during a sync is folded in).
-fn start_sync(engine: &Arc<Engine>, gate: &Arc<SyncGate>) {
-    let Some(guard) = gate.try_begin_owned() else {
+/// Runs a sync or a send in the background. A request while one runs is folded into one more
+/// run, so a change is never sent twice at the same time.
+fn run_job(daemon: &Daemon, job: Job) {
+    if !daemon.jobs.request(job) {
         return;
-    };
-    let engine = Arc::clone(engine);
+    }
+    let engine = Arc::clone(&daemon.engine);
+    let jobs = Arc::clone(&daemon.jobs);
     std::thread::spawn(move || {
-        let _guard = guard;
-        for (account_id, result) in engine.sync_all() {
-            if let Err(e) = result {
-                eprintln!("astro-daemon: sync of account {account_id} failed: {e}");
+        while let Some(job) = jobs.next() {
+            match job {
+                Job::Sync => {
+                    for (account_id, result) in engine.sync_all() {
+                        if let Err(e) = result {
+                            eprintln!("astro-daemon: sync of account {account_id} failed: {e}");
+                        }
+                    }
+                }
+                Job::Push => {
+                    for (account_id, result) in engine.push_all() {
+                        match result {
+                            // A new series or a split brings occurrences: pull them now.
+                            Ok(accepted) if accepted > 0 => {
+                                if let Err(e) = engine.sync_account(account_id) {
+                                    eprintln!(
+                                        "astro-daemon: sync of account {account_id} failed: {e}"
+                                    );
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(e) => eprintln!(
+                                "astro-daemon: sending changes of account {account_id} failed: {e}"
+                            ),
+                        }
+                    }
+                }
             }
         }
     });
@@ -247,6 +274,8 @@ fn handle_command(command: Command, daemon: &Daemon) {
                 None => eprintln!("astro-daemon: reconnect of unknown account {account_id}"),
             }
         }
+        // FR-018: the app queued changes; send them now.
+        Command::ChangesQueued => run_job(daemon, Job::Push),
         Command::FetchRange { start, end } => {
             let engine = Arc::clone(&daemon.engine);
             std::thread::spawn(move || engine.fetch_range(start, end));

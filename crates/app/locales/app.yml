@@ -252,6 +252,113 @@ month.of.12:
   en: December
   uk: грудня
 
+# Events (FR-014 … FR-017, FR-037)
+event.new:
+  en: New event
+  uk: Нова подія
+event.title:
+  en: Title
+  uk: Назва
+event.start:
+  en: Starts
+  uk: Початок
+event.end:
+  en: Ends
+  uk: Кінець
+event.all_day:
+  en: All day
+  uk: Весь день
+event.location:
+  en: Location
+  uk: Місце
+event.description:
+  en: Notes
+  uk: Нотатки
+event.repeat:
+  en: Repeat
+  uk: Повторення
+event.repeat.none:
+  en: Does not repeat
+  uk: Не повторюється
+event.repeat.daily:
+  en: Every day
+  uk: Щодня
+event.repeat.weekly:
+  en: Every week
+  uk: Щотижня
+event.repeat.monthly:
+  en: Every month
+  uk: Щомісяця
+event.repeat.yearly:
+  en: Every year
+  uk: Щороку
+event.attendees:
+  en: Guests (email addresses, separated by commas)
+  uk: Гості (адреси email через кому)
+event.calendar:
+  en: Calendar
+  uk: Календар
+event.save:
+  en: Save
+  uk: Зберегти
+event.edit:
+  en: Edit
+  uk: Змінити
+event.delete:
+  en: Delete
+  uk: Видалити
+event.close:
+  en: Close
+  uk: Закрити
+event.read_only:
+  en: This calendar is read-only.
+  uk: Цей календар лише для читання.
+event.no_writable_calendar:
+  en: No calendar accepts new events.
+  uk: Немає календаря, у який можна додати подію.
+event.invalid_times:
+  en: The event must end after it starts.
+  uk: Подія має закінчуватися після початку.
+event.invalid_email:
+  en: "Not an email address: %{email}"
+  uk: "Це не адреса email: %{email}"
+event.save_failed:
+  en: "The change was not saved: %{detail}"
+  uk: "Зміну не збережено: %{detail}"
+event.organizer:
+  en: Organizer
+  uk: Організатор
+event.guests:
+  en: Guests
+  uk: Гості
+event.not_sent:
+  en: Not sent yet
+  uk: Ще не надіслано
+prompt.scope_question:
+  en: This is a recurring event. Which events do you want to change?
+  uk: Це подія, що повторюється. Які події змінити?
+prompt.scope_delete_question:
+  en: This is a recurring event. Which events do you want to delete?
+  uk: Це подія, що повторюється. Які події видалити?
+prompt.scope.this:
+  en: This event
+  uk: Лише цю подію
+prompt.scope.following:
+  en: This and following events
+  uk: Цю й наступні події
+prompt.scope.series:
+  en: All events in the series
+  uk: Усі події серії
+prompt.delete_question:
+  en: "Delete \"%{title}\"?"
+  uk: "Видалити «%{title}»?"
+prompt.series_warning:
+  en: Some later events of this series were changed one by one. Those changes will be lost.
+  uk: Деякі наступні події цієї серії змінено окремо. Ці зміни буде втрачено.
+prompt.continue:
+  en: Continue
+  uk: Продовжити
+
 # ------------------------------------------- Ukrainian texts for gpui-component (extend!)
 
 gpui_component:

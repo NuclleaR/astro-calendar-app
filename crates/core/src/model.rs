@@ -438,6 +438,192 @@ pub struct Attendee {
     pub is_organizer: bool,
 }
 
+impl Event {
+    /// The provider-visible fields of this row, as a snapshot or for a re-insert.
+    pub fn to_new(&self) -> NewEvent {
+        NewEvent {
+            remote_id: self.remote_id.clone(),
+            kind: self.kind,
+            series_remote_id: self.series_remote_id.clone(),
+            original_start: self.original_start,
+            title: self.title.clone(),
+            all_day: self.all_day,
+            start: self.start,
+            end: self.end,
+            time_zone: self.time_zone.clone(),
+            location: self.location.clone(),
+            description: self.description.clone(),
+            recurrence: self.recurrence.clone(),
+            organizer_email: self.organizer_email.clone(),
+            my_response: self.my_response,
+            reminder_minutes: self.reminder_minutes.clone(),
+            etag: self.etag.clone(),
+            sync_state: self.sync_state,
+        }
+    }
+
+    /// Whether the event belongs to a series (an occurrence or a changed occurrence).
+    pub fn is_recurring(&self) -> bool {
+        self.series_remote_id.is_some()
+            && matches!(self.kind, EventKind::Occurrence | EventKind::Exception)
+    }
+
+    /// The start that identifies an occurrence even after it moved.
+    pub fn series_position(&self) -> EventTime {
+        self.original_start.unwrap_or(self.start)
+    }
+}
+
+string_enum!(
+    /// The recurrence choices of the event dialog (FR-014): every day, week, month or year,
+    /// counted from the first occurrence, without an end.
+    Repeat { Daily => "daily", Weekly => "weekly", Monthly => "monthly", Yearly => "yearly" }
+);
+
+/// What the user entered in the event dialog: the payload of a `create` or `update`
+/// PendingChange (FR-014, FR-020).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventDraft {
+    pub title: String,
+    pub all_day: bool,
+    pub start: EventTime,
+    pub end: EventTime,
+    /// The zone a timed event is entered in; `None` for all-day events.
+    pub time_zone: Option<String>,
+    pub location: String,
+    pub description: String,
+    /// Recurrence of a new event; ignored on updates.
+    pub repeat: Option<Repeat>,
+    /// Every attendee's email address, the existing ones included.
+    pub attendees: Vec<String>,
+}
+
+impl EventDraft {
+    /// The draft of an existing event, for the edit dialog.
+    pub fn from_event(event: &Event, attendees: &[Attendee]) -> EventDraft {
+        EventDraft {
+            title: event.title.clone(),
+            all_day: event.all_day,
+            start: event.start,
+            end: event.end,
+            time_zone: event.time_zone.clone(),
+            location: event.location.clone(),
+            description: event.description.clone(),
+            repeat: None,
+            attendees: attendees
+                .iter()
+                .filter(|a| !a.is_self && !a.is_organizer)
+                .map(|a| a.email.clone())
+                .collect(),
+        }
+    }
+
+    /// The rules of data-model.md Event and Attendee.
+    pub fn validate(&self) -> Result<(), ModelError> {
+        validate_event_times(self.all_day, &self.start, &self.end)?;
+        validate_time_zone(self.time_zone.as_deref())?;
+        self.attendees.iter().try_for_each(|a| validate_email(a))
+    }
+}
+
+/// An event with its attendees as JSON: PendingChange.base_snapshot and
+/// Conflict.remote_snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventSnapshot {
+    pub event: NewEvent,
+    pub attendees: Vec<Attendee>,
+}
+
+impl EventSnapshot {
+    /// Whether the user would see a difference: title, time, place, notes, recurrence or
+    /// attendees (research R10). Etags and responses do not count.
+    pub fn same_visible_fields(&self, other: &EventSnapshot) -> bool {
+        let (a, b) = (&self.event, &other.event);
+        let recurrence = |r: &Option<String>| {
+            r.as_deref()
+                .map(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        };
+        let emails = |list: &[Attendee]| {
+            let mut emails: Vec<String> = list.iter().map(|a| a.email.to_lowercase()).collect();
+            emails.sort();
+            emails
+        };
+        a.title == b.title
+            && a.all_day == b.all_day
+            && a.start == b.start
+            && a.end == b.end
+            && a.location == b.location
+            && a.description.trim_end() == b.description.trim_end()
+            && recurrence(&a.recurrence) == recurrence(&b.recurrence)
+            && emails(&self.attendees) == emails(&other.attendees)
+    }
+}
+
+/// A change made in the app and not yet accepted by the provider (data-model.md
+/// PendingChange).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingChange {
+    pub id: i64,
+    pub account_id: i64,
+    pub event_id: i64,
+    pub op: ChangeOp,
+    pub scope: ChangeScope,
+    /// JSON: an [`EventDraft`] for create and update, `{"response": …}` for respond.
+    pub payload: String,
+    /// JSON [`EventSnapshot`] of the event as last synced; `None` for create.
+    pub base_snapshot: Option<String>,
+    pub base_etag: Option<String>,
+    pub state: ChangeState,
+    pub error: Option<String>,
+    pub created_at: Timestamp,
+}
+
+impl PendingChange {
+    /// The new field values of a create or update.
+    pub fn draft(&self) -> Option<EventDraft> {
+        matches!(self.op, ChangeOp::Create | ChangeOp::Update)
+            .then(|| serde_json::from_str(&self.payload).ok())
+            .flatten()
+    }
+
+    /// The answer of a respond.
+    pub fn response(&self) -> Option<Response> {
+        #[derive(Deserialize)]
+        struct Payload {
+            response: Response,
+        }
+        (self.op == ChangeOp::Respond)
+            .then(|| serde_json::from_str::<Payload>(&self.payload).ok())
+            .flatten()
+            .map(|p| p.response)
+    }
+
+    /// The event as it was when the change was made.
+    pub fn base(&self) -> Option<EventSnapshot> {
+        self.base_snapshot
+            .as_deref()
+            .and_then(|text| serde_json::from_str(text).ok())
+    }
+}
+
+/// A conflict between an unsent change and the provider's version (FR-033).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conflict {
+    pub pending_change_id: i64,
+    /// JSON [`EventSnapshot`]; `None` when the event was deleted in the provider.
+    pub remote_snapshot: Option<String>,
+    pub remote_etag: Option<String>,
+    pub detected_at: Timestamp,
+}
+
+impl Conflict {
+    pub fn remote(&self) -> Option<EventSnapshot> {
+        self.remote_snapshot
+            .as_deref()
+            .and_then(|text| serde_json::from_str(text).ok())
+    }
+}
+
 /// SyncState of one account.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncState {
