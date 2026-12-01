@@ -420,7 +420,7 @@ reminder notification with the window closed; suspend over a reminder (quickstar
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T089 [P] Write `README.md` at the repository root: what the app is, supported systems, build and test commands, and a link to `specs/001-ms-google-calendar/quickstart.md` for provider registration
+- [x] T089 [P] Write `README.md` at the repository root: what the app is, supported systems, build and test commands, and a link to `specs/001-ms-google-calendar/quickstart.md` for provider registration
 - [ ] T090 Measure the daemon's resident memory after the first full sync on the reference environment (research R16). Report the number to the owner, and record the agreed budget in `specs/001-ms-google-calendar/plan.md` Constraints and spec SC-006.
 - [ ] T091 [P] Download the macOS and Windows CI artifacts and check that each starts, connects an account and shows its calendars (FR-035, SC-008, quickstart.md row 19). Record any gaps in `specs/001-ms-google-calendar/research.md`. Waits: the owner paused the macOS and Windows builds on 2026-12-01.
 - [ ] T092 Run every scenario in `specs/001-ms-google-calendar/quickstart.md` §5 on the reference environment and fix what fails

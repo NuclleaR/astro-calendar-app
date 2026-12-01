@@ -143,7 +143,9 @@ crates/
 │   │   │   ├── mod.rs        # open, WAL, busy_timeout
 │   │   │   ├── schema.rs     # migrations on user_version
 │   │   │   ├── queries.rs    # reads, settings, colors, sync state
-│   │   │   └── pending.rs    # enqueue API for the app
+│   │   │   ├── remote.rs     # provider data into the store, never over local changes
+│   │   │   ├── reminders.rs  # reminder candidates, delivered reminders, last scan time
+│   │   │   └── pending.rs    # enqueue API for the app, conflicts
 │   │   ├── ipc.rs            # message types + local-socket client/server helpers
 │   │   └── paths.rs          # per-OS data directory
 │   └── tests/
