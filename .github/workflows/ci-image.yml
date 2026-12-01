@@ -1,8 +1,10 @@
 name: CI image
 
-# Builds .github/ci/Dockerfile and pushes it to GHCR for ci.yml. Run it by hand after changing the
-# Dockerfile, and once before the first CI run.
+# Builds .github/ci/Dockerfile and pushes it to GHCR for ci.yml whenever the image definition
+# changes, on any branch.
 on:
+  push:
+    paths: [.github/ci/Dockerfile, .github/workflows/ci-image.yml]
   workflow_dispatch:
 
 jobs:
